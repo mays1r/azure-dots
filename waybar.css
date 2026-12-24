@@ -1,0 +1,48 @@
+* {
+  border: none;
+  min-height: 0;
+  min-width: 0;
+  font-family: Inter, "JetBrainsMono Nerd Font", sans-serif;
+  font-weight: 500;
+  font-size: 13px;
+}
+window#waybar {
+  color: #edf6ff;
+  background: rgba(9, 21, 43, @ALPHA@);
+  box-shadow: inset @LINE@ 0 rgba(198,227,255,.16);
+}
+#custom-search, #custom-settings, #battery, #network, #wireplumber, #language, #tray, #clock {
+  padding: @PAD@;
+  border-radius: 9px;
+  margin: 3px 1px;
+}
+#custom-search { color: #98deff; font-size: 18px; }
+#custom-settings { font-size: 16px; }
+#workspaces button, #taskbar button {
+  padding: @SMALL@;
+  margin: 4px 1px;
+  border-radius: 8px;
+  color: #afc5df;
+  background: transparent;
+  transition: background-color 150ms ease;
+}
+#workspaces button.active, #taskbar button.active {
+  background-color: rgba(131,204,255,.19);
+  color: #b4eaff;
+}
+#taskbar button:hover, #custom-search:hover, #custom-settings:hover, #clock:hover, #wireplumber:hover, #network:hover, #workspaces button:hover {
+  background-color: rgba(186,220,255,.13);
+  box-shadow: none;
+}
+#clock { font-weight: 600; }
+#battery.charging { color: #85efd2; }
+#battery.critical:not(.charging) { color: #ff9da8; }
+tooltip, menu {
+  color: #edf6ff;
+  background-color: rgba(12,26,49,.97);
+  border: 1px solid rgba(162,214,255,.23);
+  border-radius: 12px;
+  padding: 9px;
+}
+window#waybar.vertical #custom-settings, window#waybar.vertical #custom-search { padding-left: 9px; }
+window#waybar.vertical #workspaces button.niri-taskbar-btn { padding-left: 6px; }

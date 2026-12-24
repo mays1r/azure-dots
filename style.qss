@@ -1,0 +1,28 @@
+QWidget { color: #ebf4ff; font: 14px Inter; }
+QFrame#glass { background: rgba(11,24,44,192); border: 1px solid rgba(186,222,255,68); border-radius: 16px; }
+QFrame#rail { background: rgba(8,19,39,114); border-top-left-radius:16px; border-bottom-left-radius:16px; border-right: 1px solid rgba(157,194,246,34); }
+QLabel#brand { font-size: 24px; font-weight: 600; letter-spacing: -1px; }
+QLabel#title { font-size: 26px; font-weight: 600; }
+QLabel#subtitle { font-size: 19px; font-weight: 600; }
+QLabel#hint { color: #b3c5df; font-size:13px; }
+QLabel#field { font-weight: 500; }
+QLabel#key { background: rgba(117,182,249,28); color:#c8e8ff; border-radius:7px; padding:5px 12px; }
+QFrame#card { background:rgba(130,185,248,18); border:1px solid rgba(178,211,255,30); border-radius:12px; }
+QPushButton,QComboBox,QSpinBox,QDoubleSpinBox,QPlainTextEdit { background:#223955; border:1px solid #395273; border-radius:8px; padding:6px 12px; min-height:19px; }
+QPushButton { font-weight: 500; }
+QPushButton#nav { background:transparent; color:#c0cfe5; border-radius:10px; border:1px solid transparent; text-align:left; padding:11px 12px; }
+QPushButton#nav:checked { background:rgba(91,180,255,48); color:#aae1ff; border: 1px solid rgba(110,196,255,50); }
+QPushButton#close { padding:5px; border:0; background:transparent; }
+QPushButton:hover,QPushButton#nav:hover,QPushButton#close:hover,QComboBox:hover { background:#304e72; }
+QPushButton#primary { background:#96d7ff; color:#0b2440; border:0; padding:10px 22px; font-weight:600; }
+QPushButton#primary:hover { background:#b2e4ff; }
+QPushButton#toggle { min-width:47px; border-radius:16px; }
+QPushButton#toggle:checked { background:#89ccfa; color:#0c2342; border-color:#9adeff; }
+QPushButton:disabled { color:#7f94ac; background:#233349; }
+QAbstractItemView,QDialog {background:#152842;selection-background-color:#375678;}
+QPlainTextEdit { padding:12px; }
+QToolTip { background:#192b40; color:white; }
+QSpinBox,QDoubleSpinBox,QComboBox { padding-right:26px; }
+QSpinBox::up-button,QDoubleSpinBox::up-button,QSpinBox::down-button,QDoubleSpinBox::down-button,QComboBox::drop-down {width:24px;border:0;}
+QSpinBox::up-arrow,QDoubleSpinBox::up-arrow {image:url("@ASSETS@/up.svg");width:11px;height:9px;}
+QSpinBox::down-arrow,QDoubleSpinBox::down-arrow,QComboBox::down-arrow {image:url("@ASSETS@/down.svg");width:11px;height:9px;}

@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+app=$(xdg-settings get default-web-browser)
+[[ -n $app ]] || exit 1
+exec gtk-launch "$app"

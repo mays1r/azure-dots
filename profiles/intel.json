@@ -1,0 +1,8 @@
+{
+  "target": "Intel Core i3-1215U · UHD Graphics · 16 ГБ",
+  "blur_passes": 2,
+  "shadow": false,
+  "battery_interval": 60,
+  "network_interval": 15,
+  "animation_slowdown": 0.85
+}

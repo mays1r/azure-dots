@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+export GIT_TERMINAL_PROMPT=0
+[[ -d .git && $(git branch --show-current) == main ]] || { echo 'Нужна ветка main в Git-клоне.'; exit 1; }
+[[ -z $(git status --porcelain) ]] || { echo 'Есть локальные изменения. Сохрани их в Git.'; exit 1; }
+url=$(git remote get-url origin)
+case "$url" in https://github.com/mays1r/azure-dots|https://github.com/mays1r/azure-dots.git|git@github.com:mays1r/azure-dots.git) ;; *) echo 'Неизвестный origin. Нужен mays1r/azure-dots'; exit 1;; esac
+if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+    git -c 'credential.helper=!gh auth git-credential' fetch origin main
+else
+    git fetch origin main
+fi
+git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "Обновление остановлено. Локальная история отличается от main."; exit 1; }
+git merge --ff-only FETCH_HEAD
+./azure sync
+echo 'Готово. Открой настройки заново.'
