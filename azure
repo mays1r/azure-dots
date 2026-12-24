@@ -99,6 +99,8 @@ def main(action):
             raise RuntimeError("Сначала запусти ./install из каталога Azure.")
         apply(read(), install=action == "activate", isolated=True)
         e.select_session(explicit=explicit)
+        if e.session_link().resolve() == ROOT / "start":
+            sp.run([str(ROOT / "theme"), "sync"], check=True)
     elif action == "settings":
         from settings import start
 

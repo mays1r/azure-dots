@@ -28,4 +28,5 @@ wireplumber
 blueman
 networkmanager
 pciutils
-sddm
+sddm>=0.21
+qt6-declarative

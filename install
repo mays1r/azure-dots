@@ -2,15 +2,18 @@
 set -eu
 cd "$(dirname "$(realpath "$0")")"
 case "${1:-}" in
-  "") mode=install ;;
+  ""|--theme) mode=install ;;
   --activate) mode=activate ;;
-  *) echo 'Использование: ./install [--activate]'; exit 1 ;;
+  *) echo 'Использование: ./install [--theme | --activate]'; exit 1 ;;
 esac
 ./setup
 python3 -c 'from PyQt6 import QtWidgets, QtSvg'
 fuzzel --check-config --config "$PWD/fuzzel.ini"
 ./azure "$mode"
 ./azure paths
+if [[ ${1:-} == --theme ]]; then
+    ./theme enable
+fi
 echo 'Готово. Выйди из сеанса и выбери Azure в SDDM.'
 if [[ $mode == activate ]]; then
     echo "Также изменён обычный сеанс niri. Откат: $PWD/azure restore"

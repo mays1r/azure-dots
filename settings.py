@@ -11,6 +11,7 @@ from PyQt6 import QtSvg
 from PyQt6 import QtWidgets as W
 
 import engine as e
+import tide
 
 Qt = C.Qt
 ICONS = {
@@ -571,6 +572,14 @@ class Window(W.QWidget):
         )
 
     def appearance(self, layout):
+        theme_box, actions = box(True)
+        actions.addWidget(btn("Просмотр", lambda: self.safe(self.show_login)))
+        self.theme_btn = btn(
+            "Вернуть" if tide.enabled() else "Включить",
+            lambda: self.safe(self.set_login),
+        )
+        actions.addWidget(self.theme_btn)
+        row(layout, "Вход в систему", theme_box, "Azure Tide  ·  SDDM")
         self.wall = self.profile["wallpaper"]
         self.pic = label(Path(self.wall).name or "Azure · Побережье", "hint")
         row(layout, "Обои", btn("Выбрать файл", self.choose_wall))
@@ -583,6 +592,50 @@ class Window(W.QWidget):
         self.switch(layout, "Анимации niri", "animations")
         self.switch(layout, "Фокус вслед за мышью", "focus_mouse")
         self.register(wallpaper=lambda: self.wall)
+
+    def show_login(self):
+        subprocess.Popen(tide.preview())
+        self.message.setText("Закрыть предпросмотр — Win + Q")
+
+    def set_login(self):
+        action = "disable" if tide.enabled() else "enable"
+        text = (
+            "Вернуть прежний экран входа"
+            if action == "disable"
+            else "Включить Azure Tide"
+        )
+        if (
+            W.QMessageBox.question(
+                self, "SDDM", text + " для всех пользователей компьютера?"
+            )
+            != W.QMessageBox.StandardButton.Yes
+        ):
+            return
+        self.theme_process = C.QProcess(self)
+        self.theme_process.setProcessChannelMode(
+            C.QProcess.ProcessChannelMode.MergedChannels
+        )
+        self.theme_process.finished.connect(self.theme_done)
+        self.theme_process.errorOccurred.connect(lambda _: self.theme_done(1))
+        self.theme_btn.setEnabled(False)
+        self.update_btn.setEnabled(False)
+        self.message.setText("Подтверди изменение в терминале")
+        self.theme_process.start(str(e.ROOT / "theme"), [action])
+
+    def theme_done(self, code):
+        self.theme_btn.setText("Вернуть" if tide.enabled() else "Включить")
+        self.theme_btn.setEnabled(True)
+        self.update_btn.setEnabled(True)
+        self.message.setText(
+            "Тема не изменена" if code else "Изменение вступит в силу при запуске SDDM"
+        )
+        if code:
+            log = bytes(self.theme_process.readAllStandardOutput()).decode(
+                errors="replace"
+            )
+            W.QMessageBox.warning(
+                self, "Azure Tide", log or self.theme_process.errorString()
+            )
 
     def choose_wall(self):
         path, _ = W.QFileDialog.getOpenFileName(
@@ -995,12 +1048,14 @@ class Window(W.QWidget):
         self.proc.errorOccurred.connect(lambda _: self.end_update(1))
         self.log.clear()
         self.update_btn.setEnabled(False)
+        self.theme_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
         self.proc.start(str(e.ROOT / "update"), [])
 
     def end_update(self, code):
         self.log.appendPlainText("Обновление не завершено" if code else "Готово")
         self.update_btn.setEnabled(True)
+        self.theme_btn.setEnabled(True)
         self.save_btn.setEnabled(True)
 
     def safe(self, action):
