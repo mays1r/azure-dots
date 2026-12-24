@@ -14,6 +14,12 @@ import engine as e
 
 Qt = C.Qt
 ICONS = {
+    "home": "M3 11L12 3l9 8v10h-6v-7H9v7H3z",
+    "style": "M3 4h18v16H3z M3 17l6-7 4 4 3-3 5 6 M16 7h1",
+    "pad": "M3 4h18v16H3z M3 15h18 M12 15v5",
+    "app": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    "sound": "M3 9h4l6-5v16l-6-5H3z M16 9q3 3 0 6 M19 6q6 6 0 12",
+    "bind": "M5 9a3 3 0 1 1 4-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3z",
     "panel": "M3 4h18v16H3z M3 9h18 M6 6.5h2",
     "mouse": "M5 3l14 10-7 1-4 6z",
     "screen": "M2 4h20v13H2z M8 21h8 M12 17v4",
@@ -63,6 +69,7 @@ def row(layout, title, control, note=""):
     if note:
         content.addWidget(label(note, "hint"))
     line.addWidget(info, 1)
+    control.setAccessibleName(title)
     line.addWidget(control)
     layout.addWidget(card)
 
@@ -76,14 +83,75 @@ def number(low, high, value, unit="", step=1):
     return spin
 
 
+class Switch(W.QAbstractButton):
+    def __init__(self, checked):
+        super().__init__()
+        self.setFixedSize(50, 28)
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.position = float(checked)
+        self.motion = C.QVariantAnimation(self)
+        self.motion.setDuration(140)
+        self.motion.setEasingCurve(C.QEasingCurve.Type.OutCubic)
+        self.motion.valueChanged.connect(self.move_knob)
+        self.toggled.connect(self.animate)
+
+    def animate(self, on):
+        self.motion.stop()
+        self.motion.setStartValue(self.position)
+        self.motion.setEndValue(float(on))
+        self.motion.start()
+
+    def move_knob(self, value):
+        self.position = value
+        self.update()
+
+    def paintEvent(self, event):
+        p = G.QPainter(self)
+        p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        active = self.isEnabled()
+        p.setPen(G.QColor("#9bdcff") if self.hasFocus() else Qt.PenStyle.NoPen)
+        p.setBrush(
+            G.QColor(
+                ("#88d4ff" if self.isChecked() else "#475f7e") if active else "#29394d"
+            )
+        )
+        p.drawRoundedRect(C.QRectF(1, 1, 48, 26), 13, 13)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(
+            G.QColor(
+                ("#13375c" if self.isChecked() else "#d1e8ff") if active else "#63758c"
+            )
+        )
+        p.drawEllipse(C.QPointF(14 + 22 * self.position, 14), 9, 9)
+
+
 def toggle(value):
-    b = W.QPushButton()
-    b.setCheckable(True)
-    b.setObjectName("toggle")
-    b.toggled.connect(lambda checked: b.setText("Вкл" if checked else "Выкл"))
-    b.setText("Выкл")
-    b.setChecked(value)
-    return b
+    return Switch(value)
+
+
+class Banner(W.QFrame):
+    def __init__(self):
+        super().__init__()
+        self.background = G.QPixmap(str(e.ROOT / "assets/coast.png"))
+
+    def paintEvent(self, event):
+        p = G.QPainter(self)
+        p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform)
+        path = G.QPainterPath()
+        path.addRoundedRect(C.QRectF(self.rect()), 15, 15)
+        p.setClipPath(path)
+        scaled = self.background.scaledToWidth(
+            self.width(), Qt.TransformationMode.SmoothTransformation
+        )
+        p.drawPixmap(0, (self.height() - scaled.height()) // 2, scaled)
+        shade = G.QLinearGradient(0, 0, self.width(), 0)
+        shade.setColorAt(0, G.QColor(6, 21, 48, 220))
+        shade.setColorAt(0.48, G.QColor(9, 31, 69, 120))
+        shade.setColorAt(1, G.QColor(6, 19, 42, 8))
+        p.fillRect(self.rect(), shade)
 
 
 def mode_string(mode):
@@ -95,7 +163,13 @@ class Sample(W.QFrame):
         super().__init__()
         self.host = host
         self.setFixedHeight(136)
-        self.photo = G.QPixmap(str(e.ROOT / "assets/coast.png"))
+        self.set_photo(host.profile["wallpaper"])
+
+    def set_photo(self, path):
+        self.photo = G.QPixmap(path) if path else G.QPixmap()
+        if self.photo.isNull():
+            self.photo = G.QPixmap(str(e.ROOT / "assets/coast.png"))
+        self.update()
 
     def paintEvent(self, event):
         p = G.QPainter(self)
@@ -128,6 +202,12 @@ class Sample(W.QFrame):
         for offset in (10, 21, 32):
             cx, cy = (offset, y + bh // 2) if edge < 2 else (x + bw // 2, offset)
             p.drawEllipse(C.QPoint(cx, cy), 3, 3)
+        if edge == 1 and self.host.nimb.isChecked():
+            p.setBrush(G.QColor("#07182b"))
+            p.drawRoundedRect(w // 2 - 44, 6, 88, 18, 9, 9)
+            p.setBrush(G.QColor("#8fdcff"))
+            p.drawEllipse(C.QPoint(w // 2 - 32, 15), 3, 3)
+            p.drawRoundedRect(w // 2 - 20, 14, 49, 2, 1, 1)
         p.setPen(G.QColor("#ffffff"))
         p.setFont(G.QFont("Inter", 8))
         p.drawText(
@@ -144,48 +224,80 @@ class Window(W.QWidget):
         self.setWindowTitle("Azure · Настройки")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-        self.resize(860, 590)
+        self.resize(950, 660)
         frame, layout = box(True, "glass", 0, 0)
         root = W.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(frame)
-        side, menu = box(False, "rail", 16, 6)
-        side.setFixedWidth(207)
-        logo, brand = box(True, pad=10)
+        side, menu = box(False, "rail", 14, 7)
+        side.setFixedWidth(226)
+        logo, brand = box(True, pad=6)
         shape = label("")
-        shape.setPixmap(icon("logo", "#88d7ff").pixmap(32, 32))
+        shape.setPixmap(icon("logo", "#88d7ff").pixmap(29, 29))
         brand.addWidget(shape)
         brand.addWidget(label("Azure", "brand"), 1)
         menu.addWidget(logo)
-        menu.addSpacing(22)
+        self.search = W.QLineEdit()
+        self.search.setPlaceholderText("Поиск     Ctrl + F")
+        self.search.setClearButtonEnabled(True)
+        menu.addWidget(self.search)
         self.pages = W.QStackedWidget()
         self.title = label("", "title")
         self.group = W.QButtonGroup(self)
-        for i, (name, title, build) in enumerate(
-            [
-                ("panel", "Панель", self.panel),
-                ("mouse", "Ввод", self.input_page),
-                ("screen", "Экраны", self.screens),
-                ("chip", "Конфиги", self.configs),
-                ("keys", "Клавиши", self.keys),
-                ("update", "Обновления", self.updates),
-            ]
-        ):
+        self.sections = [
+            ("home", "Главная", self.home, "профиль путь папка система аккаунт"),
+            ("panel", "Панель", self.panel, "нимб часы прозрачность размытие остров"),
+            ("style", "Оформление", self.appearance, "обои фон окна анимации зазор"),
+            ("screen", "Экраны", self.screens, "монитор частота разрешение масштаб"),
+            ("keys", "Клавиатура", self.keyboard, "язык раскладка повтор"),
+            ("mouse", "Мышь и курсор", self.input_page, "указатель прокрутка скорость"),
+            ("pad", "Тачпад", self.touchpad, "касание жесты прокрутка"),
+            (
+                "sound",
+                "Звук и сеть",
+                self.services,
+                "bluetooth wi-fi громкость микрофон",
+            ),
+            ("app", "Приложения", self.applications, "браузер по умолчанию"),
+            ("chip", "Конфиги", self.configs, "железо intel драйверы питание"),
+            ("bind", "Сочетания", self.keys, "клавиши быстрые бинды"),
+            ("update", "Обновления", self.updates, "github версия"),
+        ]
+        self.ids = {x[0]: i for i, x in enumerate(self.sections)}
+        self.nav, self.links = box(gap=3)
+        self.rail = W.QScrollArea()
+        self.rail.setWidgetResizable(True)
+        self.rail.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.rail.setWidget(self.nav)
+        menu.addWidget(self.rail, 1)
+        self.controls = {}
+        for i, (name, title, build, _keywords) in enumerate(self.sections):
             item = btn("   " + title, lambda i=i: self.select(i), "nav")
             item.setIcon(icon(name))
-            item.setIconSize(C.QSize(19, 19))
+            item.setIconSize(C.QSize(18, 18))
             item.setCheckable(True)
             self.group.addButton(item, i)
-            menu.addWidget(item)
-            page, content = box()
+            self.links.addWidget(item)
+            page, content = box(gap=10)
+            content.setContentsMargins(0, 0, 5, 0)
+            self.building = name
             build(content)
             content.addStretch()
-            self.pages.addWidget(page)
-        menu.addStretch()
-        menu.addWidget(label("  " + os.environ.get("USER", Path.home().name), "field"))
-        menu.addWidget(label("  niri   /   Wayland", "hint"))
-        menu.addSpacing(6)
+            scroll = W.QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(page)
+            self.pages.addWidget(scroll)
+        self.empty = label("Нет совпадений", "hint")
+        self.empty.hide()
+        self.links.addWidget(self.empty)
+        self.links.addStretch()
+        self.search.textChanged.connect(self.filter_pages)
+        self.search.returnPressed.connect(self.open_result)
+        G.QShortcut(G.QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
+        G.QShortcut(G.QKeySequence("Escape"), self, activated=self.escape)
+        menu.addWidget(label("   niri    /    Wayland", "hint"))
         layout.addWidget(side)
+
         body, settings = box(pad=26, gap=16)
         layout.addWidget(body, 1)
         top, header = box(True)
@@ -203,7 +315,12 @@ class Window(W.QWidget):
         self.save_btn = btn("Применить", lambda: self.safe(self.save), "primary")
         actions.addWidget(self.save_btn)
         settings.addWidget(bottom)
+        self.status_timer = C.QTimer(self)
+        self.status_timer.setInterval(10000)
+        self.status_timer.timeout.connect(self.refresh_state)
+        self.status_timer.start()
         self.select(0)
+        self.group.button(0).setFocus()
         self.setStyleSheet(
             (e.ROOT / "style.qss")
             .read_text()
@@ -214,20 +331,196 @@ class Window(W.QWidget):
         if event.position().y() < 82 and event.button() == Qt.MouseButton.LeftButton:
             self.windowHandle().startSystemMove()
 
+    def filter_pages(self, query):
+        self.results = []
+        for i, (_, title, _, keywords) in enumerate(self.sections):
+            show = query.strip().casefold() in (title + " " + keywords).casefold()
+            self.group.button(i).setVisible(show)
+            if show:
+                self.results.append(i)
+        self.empty.setVisible(not self.results)
+
+    def open_result(self):
+        if self.search.text() and self.results:
+            self.select(self.results[0])
+
+    def escape(self):
+        if self.search.text():
+            self.search.clear()
+        else:
+            self.close()
+
     def select(self, index):
+        self.search.clear()
         self.group.button(index).setChecked(True)
+        self.rail.ensureWidgetVisible(self.group.button(index))
         self.pages.setCurrentIndex(index)
-        self.title.setText(self.group.button(index).text().strip())
-        self.save_btn.setVisible(index in (0, 1, 3))
+        name, title, _, _ = self.sections[index]
+        self.title.setText(title)
+        self.save_btn.setVisible(name in self.controls)
+        if name == "sound":
+            self.refresh_state()
+        if name == "home":
+            self.render_status()
         self.message.setText(
-            [
-                "Изменения видны в миниатюре",
-                "Настройки мыши и тачпада",
-                "После теста есть 15 секунд на подтверждение",
-                "Настройки хранятся локально",
-                "Win — клавиша Super",
-                "Обновляются только файлы Azure",
-            ][index]
+            {
+                "home": "Azure    /    niri · Wayland",
+                "screen": "После теста есть 15 секунд на подтверждение",
+                "chip": "Автовыбор проверяет оборудование при входе",
+                "bind": "Win — клавиша Super",
+                "update": "Обновляются только файлы Azure",
+                "panel": "Нимб доступен только с нижней панелью",
+                "app": "Выбор для Win + B хранится в этой копии Azure",
+                "sound": "Звук и подключения общие для пользователя",
+            }.get(name, "Изменения применяются к этому разделу")
+        )
+
+    def register(self, **fields):
+        self.controls.setdefault(self.building, {}).update(fields)
+
+    def option(self, layout, title, key, values, note=""):
+        combo = W.QComboBox()
+        for value, text in values:
+            combo.addItem(text, value)
+        combo.setCurrentIndex(max(0, combo.findData(self.profile[key])))
+        row(layout, title, combo, note)
+        self.register(**{key: combo.currentData})
+        return combo
+
+    def switch(self, layout, title, key, note=""):
+        control = toggle(self.profile[key])
+        row(layout, title, control, note)
+        self.register(**{key: control.isChecked})
+        return control
+
+    def numeric(self, layout, title, key, lo, hi, unit="", step=1, div=1):
+        control = number(lo, hi, round(self.profile[key] * div), unit, step)
+        row(layout, title, control)
+        self.register(
+            **{key: lambda: control.value() / div if div != 1 else control.value()}
+        )
+        return control
+
+    def home(self, layout):
+        hero = Banner()
+        hero.setFixedHeight(135)
+        self.banner = hero
+        stack = W.QVBoxLayout(hero)
+        stack.setContentsMargins(22, 20, 22, 18)
+        stack.addWidget(label("РАБОЧЕЕ ПРОСТРАНСТВО", "eyebrow"))
+        stack.addWidget(label(os.getenv("USER") or Path.home().name, "user"))
+        self.status_line = label("", "status")
+        stack.addWidget(self.status_line)
+        layout.addWidget(hero)
+        strip, metrics = box(True, "metric", 10, 10)
+        self.link = label("", "status")
+        self.volume = label("", "status")
+        self.uptime = label("", "status")
+        metrics.addWidget(self.link, 1)
+        metrics.addWidget(self.volume, 1)
+        metrics.addWidget(self.uptime)
+        self.volume_job = C.QProcess(self)
+        self.volume_job.finished.connect(self.volume_status)
+        layout.addWidget(strip)
+        layout.addWidget(label("Быстрый доступ", "subtitle"))
+        holder = W.QWidget()
+        grid = W.QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(9)
+        for pos, key in enumerate(
+            ("panel", "style", "chip", "screen", "app", "update")
+        ):
+            item = btn(
+                "  " + self.sections[self.ids[key]][1],
+                lambda key=key: self.select(self.ids[key]),
+                "tile",
+            )
+            item.setIcon(icon(key, "#8dd9ff"))
+            item.setIconSize(C.QSize(21, 21))
+            grid.addWidget(item, pos // 3, pos % 3)
+        layout.addWidget(holder)
+        layout.addSpacing(7)
+        layout.addWidget(label("Расположение файлов", "subtitle"))
+        for title, path in [("Исходники", e.ROOT), ("Профиль", e.HOME)]:
+            item, line = box(True, "card", 10)
+            line.addWidget(label(title, "field"))
+            text = label("", "hint")
+            text.setMinimumWidth(40)
+            text.setSizePolicy(
+                W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred
+            )
+            text.setText(
+                text.fontMetrics().elidedText(
+                    str(path).replace(str(Path.home()), "~", 1),
+                    Qt.TextElideMode.ElideMiddle,
+                    325,
+                )
+            )
+            text.setToolTip(str(path))
+            line.addWidget(text, 1)
+            line.addWidget(btn("Копировать", lambda p=path: self.copy(p)))
+            layout.addWidget(item)
+
+    def copy(self, path):
+        W.QApplication.clipboard().setText(str(path))
+        self.message.setText("Путь скопирован")
+
+    def volume_status(self, code, _status):
+        data = bytes(self.volume_job.readAllStandardOutput()).decode(errors="replace")
+        if code == 0 and data.startswith("Volume:"):
+            try:
+                level = round(float(data.split()[1]) * 100)
+            except (ValueError, IndexError):
+                return
+            mute = "MUTED" in data
+            self.volume.setText("Звук выключен" if mute else f"Звук   {level} %")
+            self.sound_level.setValue(min(level, 100))
+            self.sound_level.setEnabled(True)
+            self.mute.setText("Включить" if mute else "Выключить")
+        else:
+            self.volume.setText("Звук   ·   нет данных")
+            self.sound_level.setEnabled(False)
+
+    def refresh_state(self):
+        if self.pages.currentIndex() not in (self.ids["home"], self.ids["sound"]):
+            return
+        try:
+            mins = int(float(Path("/proc/uptime").read_text().split()[0])) // 60
+            self.uptime.setText(f"В работе   {mins // 60} ч {mins % 60:02d} мин")
+            devices = [
+                f.parent.name
+                for f in Path("/sys/class/net").glob("*/operstate")
+                if f.parent.name != "lo" and f.read_text().strip() == "up"
+            ]
+            self.link.setText(
+                "Сеть   ·   " + (devices[0][:14] if devices else "отключена")
+            )
+        except OSError:
+            self.link.setText("Сеть   ·   нет данных")
+        if not shutil.which("wpctl"):
+            self.volume.setText("Звук   ·   нет данных")
+        elif (
+            not self.sound_level.isSliderDown()
+            and self.volume_job.state() == C.QProcess.ProcessState.NotRunning
+        ):
+            self.volume_job.start("wpctl", ["get-volume", "@DEFAULT_AUDIO_SINK@"])
+
+    def set_sound(self, value):
+        args = (
+            ["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]
+            if value is None
+            else ["set-volume", "@DEFAULT_AUDIO_SINK@", str(value) + "%"]
+        )
+        e.run("wpctl", *args)
+        self.refresh_state()
+
+    def render_status(self):
+        self.refresh_state()
+        p = self.profile
+        profile = "Intel" if p["intel"] else "Стандартный"
+        mode = "Основной сеанс" if e.active() else "Отдельный сеанс"
+        self.status_line.setText(
+            f"{mode}     ·     {profile}     ·     {p['layout'].upper().replace(',', '  /  ')}"
         )
 
     def panel(self, layout):
@@ -237,20 +530,94 @@ class Window(W.QWidget):
         self.edge.setCurrentIndex(e.EDGES.index(p["edge"]))
         self.thick = number(30, 64, p["thickness"], " px", 2)
         self.alpha = number(30, 100, p["alpha"], " %", 2)
-        self.blur = toggle(p["blur"])
-        sample = Sample(self)
+        self.nimb = toggle(p["nimb"])
+        self.sample = sample = Sample(self)
         layout.addWidget(sample)
-        self.edge.currentIndexChanged.connect(sample.update)
+
+        def change():
+            allowed = self.edge.currentIndex() == 1
+            self.nimb.setEnabled(allowed)
+            self.nimb.setToolTip("Нимб" if allowed else "Сначала перемести панель вниз")
+            if not allowed:
+                self.nimb.setChecked(False)
+            sample.update()
+
+        self.edge.currentIndexChanged.connect(change)
+        self.nimb.toggled.connect(sample.update)
+        change()
         for spin in (self.thick, self.alpha):
             spin.valueChanged.connect(sample.update)
         row(layout, "Расположение", self.edge)
+        row(layout, "Нимб", self.nimb, "Часы, плеер, громкость и яркость вверху экрана")
         row(layout, "Толщина", self.thick)
         row(layout, "Непрозрачность", self.alpha)
-        row(layout, "Размытие фона", self.blur, "Панель, поиск, Kitty и настройки")
+        self.switch(layout, "Размытие фона", "blur")
+        self.switch(
+            layout,
+            "Заголовок активного окна",
+            "show_title",
+            "Для горизонтальной панели",
+        )
+        self.switch(layout, "24-часовой формат", "clock24")
+        self.register(
+            edge=lambda: e.EDGES[self.edge.currentIndex()],
+            thickness=self.thick.value,
+            alpha=self.alpha.value,
+            nimb=self.nimb.isChecked,
+        )
+
+    def appearance(self, layout):
+        self.wall = self.profile["wallpaper"]
+        self.pic = label(Path(self.wall).name or "Azure · Побережье", "hint")
+        row(layout, "Обои", btn("Выбрать файл", self.choose_wall))
+        pair, buttons = box(True)
+        buttons.addWidget(self.pic, 1)
+        buttons.addWidget(btn("Вернуть исходные", lambda: self.set_wall("")))
+        layout.addWidget(pair)
+        self.numeric(layout, "Между окнами", "gaps", 0, 36, " px")
+        self.numeric(layout, "Радиус углов", "radius", 0, 32, " px")
+        self.switch(layout, "Анимации niri", "animations")
+        self.switch(layout, "Фокус вслед за мышью", "focus_mouse")
+        self.register(wallpaper=lambda: self.wall)
+
+    def choose_wall(self):
+        path, _ = W.QFileDialog.getOpenFileName(
+            self, "Обои", str(Path.home()), "Изображения (*.jpg *.jpeg *.png)"
+        )
+        if path:
+            if G.QImageReader(path).canRead():
+                self.set_wall(path)
+            else:
+                self.message.setText("Не удалось прочитать изображение")
+
+    def set_wall(self, path):
+        self.wall = path
+        self.pic.setText(Path(path).name[:40] or "Azure · Побережье")
+
+    def keyboard(self, layout):
+        self.option(
+            layout,
+            "Раскладки",
+            "layout",
+            [
+                ("us,ru", "EN / RU"),
+                ("ru,us", "RU / EN"),
+                ("us", "EN"),
+                ("us,ua", "EN / UA"),
+                ("us,ru,ua", "EN / RU / UA"),
+                ("us,de", "EN / DE"),
+            ],
+            "Win + Shift + Пробел",
+        )
+        self.switch(layout, "Переключение через Alt + Shift", "alt_shift")
+        self.numeric(layout, "Задержка повтора", "repeat_delay", 100, 1500, " мс", 25)
+        self.numeric(layout, "Скорость повтора", "repeat_rate", 1, 100, " / с")
+        self.switch(layout, "Num Lock при входе", "numlock")
+        test = W.QLineEdit()
+        test.setPlaceholderText("Проверь набор текста после применения")
+        layout.addWidget(test)
 
     def input_page(self, layout):
-        p = self.profile
-        self.theme = W.QComboBox()
         roots = [
             Path("/usr/share/icons"),
             Path.home() / ".icons",
@@ -262,19 +629,126 @@ class Window(W.QWidget):
             for d in root.glob("*/cursors")
             if d.is_dir()
         }
-        self.theme.addItems(sorted(themes | {p["cursor"]}))
-        self.theme.setCurrentText(p["cursor"])
-        self.size_input = number(12, 96, p["size"], " px", 4)
-        self.hide_input = toggle(p["hide"])
-        self.speed = number(-100, 100, round(p["speed"] * 100), " %", 5)
-        self.natural = toggle(p["natural"])
-        self.gaps = number(0, 36, p["gaps"], " px")
-        row(layout, "Тема курсора", self.theme)
-        row(layout, "Размер курсора", self.size_input)
-        row(layout, "Скрывать при наборе текста", self.hide_input)
-        row(layout, "Скорость указателя", self.speed)
-        row(layout, "Естественная прокрутка тачпада", self.natural)
-        row(layout, "Расстояние между окнами", self.gaps)
+        self.option(
+            layout,
+            "Тема курсора",
+            "cursor",
+            [(name, name) for name in sorted(themes | {self.profile["cursor"]})],
+        )
+        self.numeric(layout, "Размер курсора", "size", 12, 96, " px", 4)
+        self.switch(layout, "Скрывать при наборе", "hide")
+        self.numeric(layout, "Скорость указателя", "speed", -100, 100, " %", 5, 100)
+        self.numeric(layout, "Скорость прокрутки", "scroll", 10, 300, " %", 10, 100)
+        self.switch(layout, "Отключить ускорение", "flat")
+        self.switch(layout, "Для левшей", "left_handed")
+        self.switch(layout, "Естественная прокрутка", "mouse_natural")
+
+    def touchpad(self, layout):
+        self.numeric(layout, "Скорость указателя", "pad_speed", -100, 100, " %", 5, 100)
+        self.switch(layout, "Касание вместо нажатия", "tap")
+        self.switch(layout, "Естественная прокрутка", "natural")
+        self.switch(layout, "Отключать при наборе текста", "dwt")
+
+    def applications(self, layout):
+        from apps import browsers
+
+        choices = browsers()
+        try:
+            current = e.run("xdg-settings", "get", "default-web-browser", timeout=2)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            current = ""
+        local = self.profile["browser"]
+        if local and local not in choices:
+            choices[local] = local + " (нет в меню)"
+        layout.addWidget(label("Браузер по умолчанию", "subtitle"))
+        combo = self.option(
+            layout,
+            "Браузер в Azure",
+            "browser",
+            [("", "Как в системе")] + sorted(choices.items(), key=lambda t: t[1]),
+            "Win + B",
+        )
+        combo.setMaximumWidth(290)
+        self.default_label = label(
+            "В системе   ·   " + choices.get(current, current or "не выбран"), "hint"
+        )
+        layout.addWidget(self.default_label)
+
+        def set_system():
+            app = combo.currentData()
+            if not app:
+                return
+            answer = W.QMessageBox.question(
+                self,
+                "Браузер",
+                "Изменить браузер по умолчанию для всех сеансов пользователя?",
+            )
+            if answer == W.QMessageBox.StandardButton.Yes:
+                e.run("xdg-settings", "set", "default-web-browser", app)
+                actual = e.run("xdg-settings", "get", "default-web-browser")
+                if actual != app:
+                    raise RuntimeError(
+                        "Система не подтвердила изменение. Проверь переменную BROWSER."
+                    )
+                self.default_label.setText("В системе   ·   " + choices[app])
+
+        activate = btn("Сделать системным браузером", lambda: self.safe(set_system))
+        activate.setEnabled(bool(combo.currentData()))
+        combo.currentIndexChanged.connect(
+            lambda: activate.setEnabled(bool(combo.currentData()))
+        )
+        layout.addWidget(activate)
+        layout.addSpacing(12)
+        row(layout, "Терминал", label("Kitty    ·    Win + T", "key"))
+        row(layout, "Файловый менеджер", label("Thunar    ·    Win + E", "key"))
+
+    def services(self, layout):
+        self.sound_level = W.QSlider(Qt.Orientation.Horizontal)
+        self.sound_level.setRange(0, 100)
+        self.sound_level.setMinimumWidth(215)
+        self.sound_level.setEnabled(False)
+        self.sound_level.sliderReleased.connect(
+            lambda: self.safe(lambda: self.set_sound(self.sound_level.value()))
+        )
+        self.sound_level.actionTriggered.connect(
+            lambda _: (
+                None
+                if self.sound_level.isSliderDown()
+                else self.safe(
+                    lambda: self.set_sound(self.sound_level.sliderPosition())
+                )
+            )
+        )
+        self.mute = btn("Переключить", lambda: self.safe(lambda: self.set_sound(None)))
+        self.mute.setEnabled(bool(shutil.which("wpctl")))
+        row(layout, "Громкость", self.sound_level)
+        row(layout, "Звук", self.mute)
+
+        for title, command in [
+            ("Громкость и устройства", ["pavucontrol"]),
+            (
+                "Микрофон вкл / выкл",
+                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"],
+            ),
+            ("Wi-Fi и Ethernet", ["kitty", "-e", "nmtui"]),
+            ("Bluetooth", ["blueman-manager"]),
+        ]:
+            action = btn(
+                "Открыть  ↗" if command[0] != "wpctl" else "Переключить",
+                lambda c=command: self.safe(lambda: subprocess.Popen(c)),
+            )
+            missing = next(
+                (
+                    tool
+                    for tool in (
+                        ["kitty", "nmtui"] if command[0] == "kitty" else command[:1]
+                    )
+                    if not shutil.which(tool)
+                ),
+                None,
+            )
+            action.setEnabled(not missing)
+            row(layout, title, action, "Нужен " + missing if missing else "")
 
     def screens(self, layout):
         self.screen_list = W.QComboBox()
@@ -302,6 +776,11 @@ class Window(W.QWidget):
         self.screen_list.clear()
         self.mode.clear()
         self.test_btn.setEnabled(False)
+        if not e.current_session():
+            self.screen_note.setText(
+                "Для настройки экранов войди в сеанс этой копии Azure."
+            )
+            return
         try:
             self.outputs = json.loads(e.msg("-j", "outputs"))
             for key, item in self.outputs.items():
@@ -341,7 +820,7 @@ class Window(W.QWidget):
             str(output["logical"]["scale"]),
         )
         proposed = (self.mode.currentData(), str(self.scale.value()))
-        if not e.active():
+        if not e.installed():
             raise RuntimeError("Сначала установи Azure")
         confirmed = False
         try:
@@ -380,29 +859,67 @@ class Window(W.QWidget):
 
     def configs(self, layout):
         cpu, cards = e.hardware()
-        layout.addWidget(label("Intel   /   UHD Graphics", "subtitle"))
-        layout.addWidget(label("Целевая система   ·   " + e.INTEL["target"], "hint"))
-        layout.addSpacing(10)
-        self.intel = toggle(self.profile["intel"])
+        names = [
+            ("auto", "Автоматически"),
+            ("standard", "Стандартный"),
+            ("intel", "Intel"),
+        ]
+        self.profile_select = self.option(layout, "Профиль", "profile_mode", names)
+        self.profile_select.model().item(2).setEnabled(bool(cards))
+        self.detected = label("", "subtitle")
+        self.explainer = label("", "hint")
+        self.explainer.setWordWrap(True)
+
+        def preview():
+            use = e.resolve(
+                self.profile | {"profile_mode": self.profile_select.currentData()}
+            )["intel"]
+            self.detected.setText("Intel   /   Экономный" if use else "Стандартный")
+            self.explainer.setText(
+                "Два прохода размытия, без теней. Анимации короче на 15 %. Сеть опрашивается раз в 15 с, батарея раз в минуту."
+                if use
+                else "Автоматический режим выбирает Intel при наличии процессора и графики Intel. Иначе используются базовые параметры."
+            )
+
+        self.profile_select.currentIndexChanged.connect(preview)
+        preview()
+        layout.addWidget(self.detected)
+        layout.addWidget(self.explainer)
+        row(layout, "Процессор", label(cpu[:47], "hint"))
+        gpu = "Не обнаружена"
+        if cards:
+            gpu = ", ".join(cards)
+            if shutil.which("lspci"):
+                try:
+                    info = e.run("lspci", "-mm", timeout=2)
+                    line = next(
+                        (
+                            text
+                            for text in info.splitlines()
+                            if "Intel" in text
+                            and any(
+                                kind in text
+                                for kind in (
+                                    "VGA compatible controller",
+                                    "Display controller",
+                                    "3D controller",
+                                )
+                            )
+                        ),
+                        "",
+                    )
+                    if line:
+                        gpu = line.split('"')[5][:52]
+                except (IndexError, RuntimeError, OSError, subprocess.SubprocessError):
+                    pass
+        row(layout, "Графика Intel", label(gpu, "hint"))
         row(
             layout,
-            "Облегчённый профиль Intel",
-            self.intel,
-            "Два прохода размытия вместо трёх, без теней",
-        )
-        layout.addWidget(
+            "Память",
             label(
-                "Проверка сети каждые 15 с, батареи каждые 60 с.\nДлительность анимаций сокращается на 15 %.\nЧастоты CPU, драйверы и параметры ядра сохраняются.",
+                f"{os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2**30:.1f} ГиБ",
                 "hint",
-            )
-        )
-        layout.addSpacing(14)
-        layout.addWidget(label("Обнаружено на этом компьютере", "field"))
-        layout.addWidget(
-            label(
-                cpu + "\nIntel GPU   ·   " + (", ".join(cards) or "не обнаружен"),
-                "hint",
-            )
+            ),
         )
         checks, actions = box(True)
         actions.addWidget(
@@ -418,8 +935,6 @@ class Window(W.QWidget):
                 btn("Сбалансированное питание", lambda: self.safe(self.balance))
             )
         layout.addWidget(checks)
-        if not cards and not self.profile["intel"]:
-            self.intel.setEnabled(False)
 
     def balance(self):
         e.run("powerprofilesctl", "set", "balanced")
@@ -502,28 +1017,25 @@ class Window(W.QWidget):
             raise RuntimeError("Профиль изменился. Переоткрой окно настроек.")
         e.apply(draft)
         self.profile = e.read()
+        if "wallpaper" in changes:
+            self.sample.set_photo(self.profile["wallpaper"])
         self.message.setText("Настройки сохранены")
 
     def save(self):
-        i = self.pages.currentIndex()
-        if i == 0:
-            self.commit(
-                edge=e.EDGES[self.edge.currentIndex()],
-                thickness=self.thick.value(),
-                alpha=self.alpha.value(),
-                blur=self.blur.isChecked(),
-            )
-        elif i == 1:
-            self.commit(
-                cursor=self.theme.currentText(),
-                size=self.size_input.value(),
-                hide=self.hide_input.isChecked(),
-                speed=self.speed.value() / 100,
-                natural=self.natural.isChecked(),
-                gaps=self.gaps.value(),
-            )
-        elif i == 3:
-            self.commit(intel=self.intel.isChecked())
+        name = self.sections[self.pages.currentIndex()][0]
+        changes = {key: get() for key, get in self.controls[name].items()}
+        if changes.get("nimb"):
+            try:
+                e.run(
+                    "/usr/bin/python3",
+                    "-c",
+                    "import gi;gi.require_version('GtkLayerShell','0.1')",
+                )
+            except (OSError, RuntimeError) as err:
+                raise RuntimeError(
+                    "Для Нимба установи python-gobject и gtk-layer-shell. Для управления музыкой нужен playerctl."
+                ) from err
+        self.commit(**changes)
 
 
 def start():

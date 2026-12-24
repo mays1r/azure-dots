@@ -3,3 +3,4 @@ install text eol=lf
 update text eol=lf
 azure text eol=lf
 browser text eol=lf
+start text eol=lf

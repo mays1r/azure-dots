@@ -7,6 +7,9 @@ for cmd in python3 niri kitty waybar fuzzel swaybg mako gtk-launch xdg-settings 
 done
 python3 -c 'from PyQt6 import QtWidgets,QtSvg'
 fuzzel --check-config --config "$PWD/fuzzel.ini"
-./azure install
-echo "Azure готов. Выйди и войди в niri. Win + I открывает настройки."
-echo "Откат из TTY: $PWD/azure restore"
+case "${1:-}" in
+  "") ./azure install; echo 'Установлено отдельно. Для запуска выйди из графического сеанса и выполни из TTY:'; echo "$PWD/start" ;;
+  --activate) ./azure activate; echo "Azure подключён к niri. Перезайди в сеанс. Откат: $PWD/azure restore";;
+  *) echo 'Использование: ./install [--activate]'; exit 1;;
+esac
+./azure paths

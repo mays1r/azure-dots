@@ -4,15 +4,60 @@ import os
 import subprocess as sp
 import sys
 
+import engine as e
 from engine import ROOT, apply, bar, msg, read, restore
 
 
 def main(action):
+    data = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    os.environ["XDG_DATA_DIRS"] = ":".join(
+        dict.fromkeys([str(e.HOME / "share"), *data])
+    )
     launcher = ["fuzzel", "--config", str(ROOT / "fuzzel.ini")]
     if action == "session":
+        p = read()
+        e.atomic(e.HOME / "socket", os.environ["NIRI_SOCKET"])
+        if json.loads((e.HOME / "profile.json").read_text()) != p:
+            apply(p)
         bar()
-        sp.Popen(["swaybg", "-i", str(ROOT / "assets/coast.png"), "-m", "fill"])
+        e.nimb(p)
+        e.wallpaper(p)
         sp.Popen(["mako", "-c", str(ROOT / "mako.conf")])
+    elif action == "feedback":
+        tool = sys.argv[2]
+        if tool not in ("wpctl", "brightnessctl"):
+            raise ValueError("Неизвестная команда")
+        e.run(*sys.argv[2:])
+        if read()["nimb"]:
+            if tool == "wpctl":
+                device = (
+                    sys.argv[4] if sys.argv[3] == "set-mute" else "@DEFAULT_AUDIO_SINK@"
+                )
+                value = e.run(tool, "get-volume", device)
+                level = (
+                    "Выкл"
+                    if "MUTED" in value
+                    else f"{round(float(value.split()[1]) * 100)} %"
+                )
+                title = "Микрофон" if "SOURCE" in device else "Звук"
+            else:
+                level = e.run(tool, "-c", "backlight", "-m").split(",")[3]
+                title = "Яркость"
+            e.atomic(e.HOME / "feedback", title + "   " + level)
+    elif action == "browser":
+        app = read()["browser"] or e.run("xdg-settings", "get", "default-web-browser")
+        if not app or "/" in app or app.startswith("-"):
+            raise ValueError("Выбери браузер в настройках Azure")
+        os.execlp("gtk-launch", "gtk-launch", app)
+    elif action == "paths":
+        print(
+            "Azure:",
+            ROOT,
+            "\nПрофиль:",
+            e.HOME,
+            "\nВход через niri:",
+            "да" if e.active() else "нет",
+        )
     elif action == "search":
         os.execvp("fuzzel", launcher)
     elif action == "windows":
@@ -39,14 +84,14 @@ def main(action):
     elif action == "restore":
         restore()
         print("Конфиг восстановлен. Перезайди в сеанс niri.")
-    elif action in ("install", "sync"):
-        apply(read(), install=action == "install")
+    elif action in ("install", "activate", "sync"):
+        apply(read(), install=action == "activate", isolated=action == "install")
     elif action == "settings":
         from settings import start
 
         start()
     else:
-        sys.exit("azure [settings|restore|sync|search|windows]")
+        sys.exit("azure [settings|restore|sync|paths|search|windows]")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 """Render Azure files in a staging directory and validate before activation."""
 
 import fcntl
+import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -13,7 +15,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CONF = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
-HOME = CONF / "azure-dots"
+BASE = CONF / "azure-dots"
+
+
+# The first release stored its active profile directly under BASE.
+def instance_dir(root, base):
+    old = base / "desktop.kdl"
+    if (
+        old.is_file()
+        and (
+            "spawn-at-startup "
+            + json.dumps(str(root / "azure"), ensure_ascii=False)
+            + ' "session"'
+        )
+        in old.read_text()
+    ):
+        return base
+    return base / "instances" / hashlib.sha256(os.fsencode(root)).hexdigest()[:12]
+
+
+HOME = instance_dir(ROOT, BASE)
 NIRI = CONF / "niri/config.kdl"
 DATA = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "azure-dots"
 ENTRY = f"// Managed by Azure\ninclude {json.dumps(str(HOME / 'desktop.kdl'), ensure_ascii=False)}\n"
@@ -22,12 +43,26 @@ INTEL = json.loads((ROOT / "profiles/intel.json").read_text())
 DEFAULT = json.loads((ROOT / "profiles/default.json").read_text())
 
 
+def resolve(settings):
+    p = DEFAULT | settings
+    cpu, cards = hardware()
+    mode = p["profile_mode"]
+    if mode not in ("auto", "intel", "standard"):
+        raise ValueError("Неизвестный профиль оборудования")
+    p["intel"] = bool(cards) and (
+        mode == "intel" or (mode == "auto" and "intel" in cpu.lower())
+    )
+    p["nimb"] = p["edge"] == "bottom" and bool(p["nimb"])
+    return p
+
+
 def read():
     file = HOME / "profile.json"
-    if file.exists():
-        return DEFAULT | json.loads(file.read_text())
-    cpu, cards = hardware()
-    return DEFAULT | {"intel": "i3-1215U" in cpu and bool(cards)}
+    settings = json.loads(file.read_text()) if file.exists() else {}
+    if "profile_mode" not in settings and "intel" in settings:
+        settings["profile_mode"] = "auto" if settings["intel"] else "standard"
+        settings["pad_speed"] = settings.get("speed", 0.0)
+    return resolve(settings)
 
 
 def run(*args, timeout=10):
@@ -53,7 +88,8 @@ def hardware():
     cards = [
         p.parent.parent.name
         for p in Path("/sys/class/drm").glob("card[0-9]*/device/vendor")
-        if p.read_text().strip() == "0x8086"
+        if re.fullmatch(r"card[0-9]+", p.parent.parent.name)
+        and p.read_text().strip() == "0x8086"
     ]
     return cpu, cards
 
@@ -66,26 +102,47 @@ def kdl(p):
     root = json.dumps(str(ROOT), ensure_ascii=False)[1:-1]
     content = (ROOT / "desktop.kdl").read_text().replace("@ROOT@", root)
     content = content.replace("@GAPS@", str(p["gaps"])).replace("@SHADOW@", shadow)
+    content = content.replace("@RADIUS@", str(p["radius"]))
+    animation = (
+        "off"
+        if not p["animations"]
+        else "slowdown " + str(INTEL["animation_slowdown"] if intel else 1.0)
+    )
+    if not re.fullmatch(r"[a-z]{2,3}(,[a-z]{2,3}){0,3}", p["layout"]):
+        raise ValueError("Проверь имена раскладок")
     content += f'''
 spawn-at-startup "{root}/azure" "session"
 input {{
     keyboard {{
-        xkb {{ layout "us,ru"; }}
+        repeat-rate {p["repeat_rate"]}
+        repeat-delay {p["repeat_delay"]}
+        {"numlock" if p["numlock"] else ""}
+        xkb {{
+            layout {json.dumps(p["layout"])}
+            {'options "grp:alt_shift_toggle"' if p["alt_shift"] else ""}
+        }}
     }}
     touchpad {{
-        tap
-        dwt
+        {"tap" if p["tap"] else ""}
+        {"dwt" if p["dwt"] else ""}
         {"natural-scroll" if p["natural"] else ""}
-        accel-speed {p["speed"]}
+        accel-speed {p["pad_speed"]}
     }}
-    mouse {{ accel-speed {p["speed"]}; }}
+    mouse {{
+        accel-speed {p["speed"]}
+        accel-profile {json.dumps("flat" if p["flat"] else "adaptive")}
+        scroll-factor {p["scroll"]}
+        {"left-handed" if p["left_handed"] else ""}
+        {"natural-scroll" if p["mouse_natural"] else ""}
+    }}
+    {"focus-follows-mouse" if p["focus_mouse"] else ""}
 }}
 cursor {{
     xcursor-theme {json.dumps(p["cursor"], ensure_ascii=False)}
     xcursor-size {p["size"]}
     {"hide-when-typing" if p["hide"] else ""}
 }}
-animations {{ slowdown {INTEL["animation_slowdown"] if intel else 1.0}; }}
+animations {{ {animation}; }}
 blur {{
     passes {passes}
     offset 3.0
@@ -115,7 +172,7 @@ def waybar(p):
         "exclusive": True,
         "width" if side else "height": p["thickness"],
         "modules-left": ["custom/search", "niri/workspaces"],
-        "modules-center": [] if side else ["niri/window"],
+        "modules-center": [] if side or not p["show_title"] else ["niri/window"],
         "modules-right": [
             "tray",
             "niri/language",
@@ -149,7 +206,9 @@ def waybar(p):
         },
         "tray": {"icon-size": 15, "spacing": 7},
         "clock": {
-            "format": "{:%H\n%M}" if side else "{:%d %b   %H:%M}",
+            "format": ("{:%H\n%M}" if side else "{:%d %b   %H:%M}")
+            if p["clock24"]
+            else ("{:%I\n%M\n%p}" if side else "{:%d %b   %I:%M %p}"),
             "tooltip-format": "<tt>{calendar}</tt>",
             "on-click": azure + " windows",
         },
@@ -223,21 +282,38 @@ def active():
     return NIRI.is_file() and not NIRI.is_symlink() and NIRI.read_text() == ENTRY
 
 
-def apply(p, install=False):
+def installed():
+    marker = HOME / "owner"
+    return active() or (marker.is_file() and marker.read_text() == str(ROOT))
+
+
+def apply(p, install=False, isolated=False):
+    p = resolve(p)
     HOME.mkdir(parents=True, exist_ok=True)
     with (
         (HOME / ".lock").open("w") as lock,
         tempfile.TemporaryDirectory(dir=HOME) as tmp,
     ):
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not install and not active():
+        if not (install or isolated or installed()):
             raise RuntimeError(
                 "Azure не подключён. Запусти ./install из каталога проекта."
             )
         stage = Path(tmp)
         render(p, stage)
+        if (
+            install
+            and not active()
+            and NIRI.is_file()
+            and NIRI.read_text().startswith("// Managed by Azure")
+        ):
+            raise RuntimeError(
+                "В niri уже подключён другой Azure. Используй ./install или сначала выполни restore в прежней копии."
+            )
         if install:
             desktop_entry()
+        if isolated:
+            desktop_entry(HOME / "share/applications/azure-settings.desktop")
         if install and not active():
             if NIRI.parent.is_symlink():
                 backup = NIRI.parent.with_name(
@@ -265,8 +341,13 @@ def apply(p, install=False):
             os.replace(stage / name, HOME / name)
         if install and not active():
             atomic(NIRI, ENTRY)
+        if isolated:
+            atomic(HOME / "owner", str(ROOT))
 
     bar(reload=True)
+    if os.environ.get("NIRI_SOCKET") and current_session():
+        nimb(p)
+        wallpaper(p)
 
 
 def restore():
@@ -309,6 +390,39 @@ def restore():
         desktop.unlink()
 
 
+def current_session():
+    path = HOME / "socket"
+    return path.is_file() and path.read_text() == os.getenv("NIRI_SOCKET")
+
+
+def nimb(p):
+    if p["nimb"] and p["edge"] == "bottom":
+        sp.Popen(["/usr/bin/python3", str(ROOT / "nimb.py"), str(HOME)])
+
+
+def wallpaper(p):
+    pic = Path(p["wallpaper"]) if p["wallpaper"] else ROOT / "assets/coast.png"
+    if not pic.is_file():
+        pic = ROOT / "assets/coast.png"
+    state = HOME / "wallpaper.json"
+    if state.is_file():
+        pid, old = json.loads(state.read_text())
+        try:
+            cmd = Path(f"/proc/{int(pid)}/cmdline").read_bytes().split(b"\0")
+            if (
+                pid > 1
+                and os.fsencode(old) in cmd
+                and any(c.endswith(b"swaybg") for c in cmd)
+            ):
+                if str(pic) == old:
+                    return
+                os.kill(pid, signal.SIGTERM)
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            pass
+    child = sp.Popen(["swaybg", "-i", str(pic), "-m", "fill"])
+    atomic(state, json.dumps([child.pid, str(pic)]))
+
+
 def bar(reload=False, stop=False):
     # Never signal another user's or another desktop's Waybar.
     cfg = str(HOME / "waybar.json")
@@ -329,8 +443,8 @@ def bar(reload=False, stop=False):
         atomic(pidfile, str(proc.pid))
 
 
-def desktop_entry():
-    target = DATA.parent / "applications/azure-settings.desktop"
+def desktop_entry(target=None):
+    target = target or DATA.parent / "applications/azure-settings.desktop"
     command = str(ROOT / "azure").replace("%", "%%")
     if any(c in command for c in ('"', "\\", "$", "`", "\n")):
         raise ValueError("Выбери путь без спецсимволов")
