@@ -488,3 +488,24 @@ def intel_status():
     if shutil.which("powerprofilesctl"):
         lines.append("Питание   ·   " + run("powerprofilesctl", "get"))
     return "\n".join(lines) or "Не удалось получить данные о драйверах."
+
+
+def session_link():
+    # SDDM can start before the user's custom XDG variables have been loaded.
+    return Path.home() / ".local/share/azure-dots/sddm-start"
+
+
+def select_session(explicit=False):
+    """Select this clone on install. Updates preserve another clone's selection."""
+    link = session_link()
+    target = ROOT / "start"
+    if link.is_symlink():
+        if link.resolve() == target or (not explicit and link.is_file()):
+            return
+    elif link.exists():
+        raise RuntimeError(f"Путь уже занят: {link}")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=link.parent) as temp:
+        candidate = Path(temp) / "start"
+        candidate.symlink_to(target)
+        os.replace(candidate, link)

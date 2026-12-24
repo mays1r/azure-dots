@@ -518,7 +518,11 @@ class Window(W.QWidget):
         self.refresh_state()
         p = self.profile
         profile = "Intel" if p["intel"] else "Стандартный"
-        mode = "Основной сеанс" if e.active() else "Отдельный сеанс"
+        mode = (
+            "Azure в SDDM"
+            if e.session_link().resolve() == e.ROOT / "start"
+            else "Отдельная копия"
+        )
         self.status_line.setText(
             f"{mode}     ·     {profile}     ·     {p['layout'].upper().replace(',', '  /  ')}"
         )
@@ -975,7 +979,7 @@ class Window(W.QWidget):
         self.log = W.QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlainText(
-            "Обновление остановится, если в репозитории есть несохранённые правки. Личный профиль хранится отдельно."
+            "Azure проверит зависимости и сеанс SDDM. Если понадобятся пакеты или права администратора, откроется терминал. Личный профиль хранится отдельно."
         )
         layout.addWidget(self.log)
 

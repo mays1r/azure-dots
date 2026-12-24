@@ -1,0 +1,11 @@
+#!/bin/sh
+# SDDM runs this as the authenticated user, never as the installer.
+set -eu
+[ "$(id -u)" != 0 ] || exit 1
+target="$HOME/.local/share/azure-dots/sddm-start"
+if [ ! -x "$target" ]; then
+    # The menu is shared. Never run another account's copy of Azure.
+    exec /usr/bin/niri-session
+fi
+export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland
+exec "$target" --sddm

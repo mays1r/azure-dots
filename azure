@@ -57,6 +57,10 @@ def main(action):
             e.HOME,
             "\nВход через niri:",
             "да" if e.active() else "нет",
+            "\nAzure в SDDM:",
+            e.session_link().resolve().parent
+            if e.session_link().is_file()
+            else "не выбран",
         )
     elif action == "search":
         os.execvp("fuzzel", launcher)
@@ -84,8 +88,17 @@ def main(action):
     elif action == "restore":
         restore()
         print("Конфиг восстановлен. Перезайди в сеанс niri.")
-    elif action in ("install", "activate", "sync"):
-        apply(read(), install=action == "activate", isolated=action == "install")
+    elif action == "render":
+        apply(read())
+    elif action in ("install", "activate", "sync", "finish-update"):
+        # Older versions of ./update merge first, then invoke ./azure sync.
+        if action == "sync":
+            sp.run([str(ROOT / "setup")], check=True)
+        explicit = action in ("install", "activate")
+        if not explicit and not e.installed():
+            raise RuntimeError("Сначала запусти ./install из каталога Azure.")
+        apply(read(), install=action == "activate", isolated=True)
+        e.select_session(explicit=explicit)
     elif action == "settings":
         from settings import start
 

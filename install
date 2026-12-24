@@ -1,15 +1,17 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$(realpath "$0")")"
-if (( EUID == 0 )); then echo "Запускай от обычного пользователя"; exit 1; fi
-for cmd in python3 niri kitty waybar fuzzel swaybg mako gtk-launch xdg-settings swaylock; do
-    command -v "$cmd" >/dev/null || { echo "Нет $cmd. Установи зависимости из README."; exit 1; }
-done
-python3 -c 'from PyQt6 import QtWidgets,QtSvg'
-fuzzel --check-config --config "$PWD/fuzzel.ini"
 case "${1:-}" in
-  "") ./azure install; echo 'Установлено отдельно. Для запуска выйди из графического сеанса и выполни из TTY:'; echo "$PWD/start" ;;
-  --activate) ./azure activate; echo "Azure подключён к niri. Перезайди в сеанс. Откат: $PWD/azure restore";;
-  *) echo 'Использование: ./install [--activate]'; exit 1;;
+  "") mode=install ;;
+  --activate) mode=activate ;;
+  *) echo 'Использование: ./install [--activate]'; exit 1 ;;
 esac
+./setup
+python3 -c 'from PyQt6 import QtWidgets, QtSvg'
+fuzzel --check-config --config "$PWD/fuzzel.ini"
+./azure "$mode"
 ./azure paths
+echo 'Готово. Выйди из сеанса и выбери Azure в SDDM.'
+if [[ $mode == activate ]]; then
+    echo "Также изменён обычный сеанс niri. Откат: $PWD/azure restore"
+fi

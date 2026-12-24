@@ -1,0 +1,87 @@
+#!/bin/bash
+# Run as the user. Only pacman and installation of the two system files need root.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+source_dir=${1:-"$PWD/session"}
+runner=/usr/local/bin/azure-dots-session
+entry=/usr/share/wayland-sessions/azure-dots.desktop
+fail() { echo "Azure: $*" >&2; exit 1; }
+(( EUID != 0 )) || fail 'Запускай установку и обновление без sudo.'
+command -v pacman >/dev/null || fail 'Для автоматической установки нужен pacman (Arch Linux или CachyOS).'
+mapfile -t packages < "$source_dir/packages.txt"
+(( ${#packages[@]} )) || fail 'Список пакетов пуст.'
+for package in "${packages[@]}"; do
+    [[ $package =~ ^[a-z0-9][a-z0-9+._-]*(\>=[0-9.]+)?$ ]] || fail "Некорректное имя пакета: $package"
+done
+
+inspect() {
+    local report status=0 requirement
+    missing=()
+    report=$(pacman -T "${packages[@]}") || status=$?
+    if (( status != 0 )); then
+        [[ $status == 127 && -n $report ]] || fail "Ошибка проверки пакетов ($status)."
+        while IFS= read -r requirement; do
+            [[ " ${packages[*]} " == *" $requirement "* ]] || fail 'Неожиданный ответ pacman.'
+            missing+=("${requirement%%>*}")
+        done <<< "$report"
+    fi
+    needs_runner=0
+    needs_entry=0
+    for target in "$runner" "$entry"; do
+        [[ ! -L $target && ( ! -e $target || -f $target ) ]] || fail "Проверь путь $target"
+    done
+    [[ -x $runner ]] && cmp -s "$source_dir/azure-dots-session" "$runner" || needs_runner=1
+    [[ -r $entry ]] && cmp -s "$source_dir/azure-dots.desktop" "$entry" || needs_entry=1
+    changes=$(( ${#missing[@]} + needs_runner + needs_entry ))
+}
+
+inspect
+if (( ! changes )); then
+    echo 'Все зависимости и сеанс Azure установлены.'
+    exit 0
+fi
+if (( ${#missing[@]} )); then
+    echo "Нужны пакеты: ${missing[*]}"
+fi
+if (( needs_entry || needs_runner )); then
+    echo 'Будет зарегистрирован сеанс Azure в SDDM.'
+fi
+
+if [[ ! -t 0 ]]; then
+    [[ ${2:-} != --terminal ]] || fail 'Терминал не предоставил интерактивный ввод.'
+    echo 'Подтверди установку в открывшемся терминале.'
+    if command -v kitty >/dev/null; then
+        terminal=(kitty --config NONE --title 'Azure · Установка')
+    elif command -v foot >/dev/null; then
+        terminal=(foot)
+    elif command -v konsole >/dev/null; then
+        terminal=(konsole --separate -e)
+    elif command -v xterm >/dev/null; then
+        terminal=(xterm -e)
+    else
+        fail 'Не найден терминал. Запусти ./update или ./install в своём терминале.'
+    fi
+    "${terminal[@]}" "$PWD/setup" "$source_dir" --terminal || fail 'Установка отменена или произошла ошибка.'
+else
+    if command -v sudo >/dev/null; then
+        elevate=sudo
+    elif command -v doas >/dev/null; then
+        elevate=doas
+    elif command -v run0 >/dev/null; then
+        elevate=run0
+    else
+        fail 'Для установки нужен sudo, doas или run0.'
+    fi
+    if (( ${#missing[@]} )); then
+        "$elevate" pacman -S --needed "${missing[@]}" || fail 'pacman не завершил установку.'
+    fi
+    if (( needs_runner )); then
+        "$elevate" /usr/bin/install -DTm755 "$source_dir/azure-dots-session" "$runner"
+    fi
+    if (( needs_entry )); then
+        "$elevate" /usr/bin/install -DTm644 "$source_dir/azure-dots.desktop" "$entry"
+    fi
+fi
+inspect
+(( ! changes )) || fail 'Установка не завершена. Проверь сообщения pacman и права доступа.'
+echo 'Пакеты и сеанс Azure готовы.'

@@ -4,3 +4,5 @@ update text eol=lf
 azure text eol=lf
 browser text eol=lf
 start text eol=lf
+setup text eol=lf
+session/* text eol=lf

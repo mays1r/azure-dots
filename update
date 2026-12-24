@@ -1,5 +1,6 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
+(( EUID != 0 )) || { echo "Запускай обновление без sudo."; exit 1; }
 cd "$(dirname "$(realpath "$0")")"
 export GIT_TERMINAL_PROMPT=0
 [[ -d .git && $(git branch --show-current) == main ]] || { echo 'Нужна ветка main в Git-клоне.'; exit 1; }
@@ -11,7 +12,16 @@ if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
 else
     git fetch origin main
 fi
-git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "Обновление остановлено. Локальная история отличается от main."; exit 1; }
-git merge --ff-only FETCH_HEAD
-./azure sync
+tip=$(git rev-parse --verify FETCH_HEAD^{commit})
+git merge-base --is-ancestor HEAD "$tip" || { echo "Обновление остановлено. Локальная история отличается от main."; exit 1; }
+# Stage only the incoming manifest and login files, leaving HEAD intact on refusal.
+stage=$(mktemp -d)
+trap 'rm -f -- "$stage"/{azure-dots-session,azure-dots.desktop,packages.txt}; rmdir "$stage"' EXIT
+for file in packages.txt azure-dots-session azure-dots.desktop; do
+    git show "$tip:session/$file" > "$stage/$file"
+done
+./setup "$stage"
+[[ -z $(git status --porcelain) ]] || { echo 'Во время установки изменились локальные файлы.'; exit 1; }
+git merge --ff-only "$tip"
+./azure finish-update
 echo 'Готово. Открой настройки заново.'

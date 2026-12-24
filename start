@@ -1,10 +1,11 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$(realpath "$0")")"
-if [[ -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ]]; then
-    echo 'Выйди из графического сеанса и запусти ./start из TTY.'
+if [[ ${1:-} != --sddm && ( -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ) ]]; then
+    echo 'Выйди из графического сеанса и выбери Azure в SDDM.'
     exit 1
 fi
-./azure sync
+unset NIRI_CONFIG
+./azure render
 config=$(python3 -c 'import engine; print(engine.HOME/"desktop.kdl")')
 exec niri --session -c "$config"
