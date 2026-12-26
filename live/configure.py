@@ -13,7 +13,9 @@ from pathlib import Path
 import yaml
 
 
-def compose(settings, chooser, net, groups, packages, intel_cpu, intel_gpu):
+def compose(
+    settings, chooser, net, groups, packages, intel_cpu, intel_gpu, welcome=None
+):
     def one(items, **test):
         matches = [it for it in items if all(it.get(k) == v for k, v in test.items())]
         if len(matches) != 1:
@@ -22,19 +24,40 @@ def compose(settings, chooser, net, groups, packages, intel_cpu, intel_gpu):
 
     instances = settings["instances"]
     sequence = settings["sequence"]
-    show = next(
-        step["show"]
-        for step in sequence
-        if "packagechooser@desktop" in step.get("show", [])
+
+    def phase(kind, marker):
+        found = [step[kind] for step in sequence if marker in step.get(kind, [])]
+        if len(found) != 1:
+            raise ValueError(f"Не удалось определить этап Calamares — {marker}")
+        return found[0]
+
+    show = phase("show", "packagechooser@desktop")
+    steps = phase("exec", "umount")
+    # The signed 3.4.2-8 package creates users just before networkcfg.
+    # 3.4.2-10 does this after machineid. Neither step depends on the other.
+    # Both must finish after pacstrap and before displaymanager.
+    required_steps = (
+        "mount",
+        "pacstrap",
+        "packages@online",
+        "users",
+        "displaymanager",
+        "shellprocess@cleanup_calamares",
+        "umount",
     )
-    steps = next(step["exec"] for step in sequence if "umount" in step.get("exec", []))
     if not (
-        show.index("packagechooser@desktop")
+        all(steps.count(step) == 1 for step in required_steps)
+        and all(
+            show.count(step) == 1
+            for step in ("packagechooser@desktop", "netinstall", "summary")
+        )
+        and show.index("packagechooser@desktop")
         < show.index("netinstall")
         < show.index("summary")
         and steps.index("mount")
-        < steps.index("packages@online")
-        < steps.index("users")
+        < steps.index("pacstrap")
+        < min(steps.index("packages@online"), steps.index("users"))
+        and max(steps.index("packages@online"), steps.index("users"))
         < steps.index("displaymanager")
         < steps.index("shellprocess@cleanup_calamares")
         < steps.index("umount")
@@ -54,7 +77,7 @@ def compose(settings, chooser, net, groups, packages, intel_cpu, intel_gpu):
                 "name": "LumenOS  /  Niri",
                 "description": "LumenOS desktop with Niri, Waybar, a floating media island and graphical settings.",
                 "description[ru]": "Рабочий стол на Niri с панелью задач, Нимбом, виджетами и графическими настройками.",
-                "screenshot": "/etc/calamares/images/niri.webp",
+                "screenshot": "/opt/lumenos/docs/desktop.png",
             }
         ],
     )
@@ -96,9 +119,29 @@ def compose(settings, chooser, net, groups, packages, intel_cpu, intel_gpu):
         if "gucc@btrfs_snapshot" in steps
         else "shellprocess@cleanup_calamares"
     )
+    if steps.count(insert) != 1 or not (
+        steps.index("displaymanager")
+        < steps.index(insert)
+        <= steps.index("shellprocess@cleanup_calamares")
+    ):
+        raise ValueError("Нет безопасного места для установки сеанса LumenOS")
     steps.insert(steps.index(insert), "shellprocess@lumen")
     settings["prompt-install"] = True
+    extra = {}
+    if welcome is not None:
+        # Use the Live session language for the first page. A proxy's
+        # geolocation should not silently choose a different UI language.
+        start = one(instances, id="online", module="welcome")
+        if (
+            start["config"] != "welcome_online.conf"
+            or "internet" not in welcome["requirements"]["required"]
+        ):
+            raise ValueError("Неизвестные требования Calamares")
+        start["config"] = "lumen-welcome.conf"
+        welcome.pop("geoip", None)
+        extra["modules/lumen-welcome.conf"] = welcome
     return {
+        **extra,
         "modules/lumen-desktop.conf": chooser,
         "modules/lumen-packages.yaml": groups,
         "modules/lumen-net.conf": net,
@@ -128,6 +171,7 @@ def configure(source, dest, project, cpu, gpu):
         (project / "session/packages.txt").read_text().splitlines(),
         cpu,
         gpu,
+        yaml.safe_load((dest / "modules/welcome_online.conf").read_text()),
     )
     # settings.conf references the new modules only after all were written.
     for name, data in result.items():

@@ -44,13 +44,12 @@ tooltip, menu {
   border-radius: 12px;
   padding: 9px;
 }
-window#waybar.vertical #custom-quick, window#waybar.vertical #custom-search { padding-left: 9px; }
-window#waybar.vertical #workspaces button.niri-taskbar-btn { padding-left: 6px; }
-#custom-files, #custom-browser, #custom-terminal, #cpu, #memory {
+#custom-pin1, #custom-pin2, #custom-pin3, #custom-pin4, #custom-pin5, #custom-pin6, #custom-pin7, #custom-pin8, #custom-pin9, #cpu, #memory {
   padding: @PAD@; margin: 4px 0; color:#c7d5eb; font-size:16px; border-radius:9px;
+  min-width: 19px;
 }
-#custom-files:hover, #custom-browser:hover, #custom-terminal:hover, #cpu:hover, #memory:hover {
-  background:rgba(187,211,255,.15);
+#custom-pin1:hover, #custom-pin2:hover, #custom-pin3:hover, #custom-pin4:hover, #custom-pin5:hover, #custom-pin6:hover, #custom-pin7:hover, #custom-pin8:hover, #custom-pin9:hover, #cpu:hover, #memory:hover {
+  background-color:rgba(187,211,255,.15);
 }
 #cpu, #memory { font-size:12px; }
 #custom-search {

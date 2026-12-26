@@ -39,6 +39,10 @@ QLabel#status { font-weight:500; color:#f1f8ff; }
 QPushButton#tile {border-radius:13px; padding:17px 12px; text-align:left; background:rgba(128,185,247,25);border:1px solid rgba(161,213,255,40);}
 QPushButton#tile:hover {background:rgba(112,189,250,65);}
 QFrame#metric { background:rgba(130,185,248,18);border-radius:10px; }
+QPushButton#pin { text-align:left; padding:11px; border-radius:11px; }
+QListWidget { padding:4px; border-radius:10px; border:1px solid #344358; }
+QListWidget::item { padding:6px 8px; border-radius:6px; }
+QListWidget::item:selected { background:#354761; }
 QLabel#status {font-size:13px;}
 QSlider::groove:horizontal {height:6px;border-radius:3px;background:#455571;}
 QSlider::sub-page:horizontal {background:@ACCENT@;border-radius:3px;}

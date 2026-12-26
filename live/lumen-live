@@ -8,7 +8,6 @@ export LUMEN_LIVE=1 PYTHONDONTWRITEBYTECODE=1
 fallback=$XDG_RUNTIME_DIR/lumen-no-output
 rm -f "$fallback"
 run_desktop() (
-    export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland
     /usr/bin/python3 -c 'import engine as e; e.apply(e.read() | {"lock_minutes":0}, isolated=True)' || exit 1
     exec ./start --sddm
 )

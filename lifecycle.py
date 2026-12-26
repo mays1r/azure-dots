@@ -143,6 +143,24 @@ def launch():
     ):
         start(key, args)
     refresh()
+
+    def recovery_notice():
+        file = e.HOME / "recovered"
+        if file.is_file() and shutil.which("notify-send"):
+            start(
+                "recovery",
+                [
+                    "notify-send",
+                    "LumenOS · Настройки восстановлены",
+                    "Проблемный профиль сохранён рядом с настройками под именем "
+                    + file.read_text(),
+                ],
+            )
+            file.unlink()
+        return False
+
+    if (e.HOME / "recovered").is_file():
+        GLib.timeout_add_seconds(2, recovery_notice)
     try:
         loop.run()
     finally:

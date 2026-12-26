@@ -32,6 +32,7 @@ window-rule {
     open-floating true
 }
 binds {
+@APP_KEYS@
     Mod+A hotkey-overlay-title="Быстрые настройки" { spawn "@ROOT@/azure" "quick"; }
     Mod+N hotkey-overlay-title="Нимб" { spawn "@ROOT@/azure" "nimb"; }
     Mod+D hotkey-overlay-title="Быстрый поиск" { spawn "@ROOT@/azure" "search"; }

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the unprivileged installer, setup and service checks.
 title='LumenOS'
 dialog=''

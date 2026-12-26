@@ -6,7 +6,7 @@ if [[ ${1:-} != --sddm && ( -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ) ]]; the
     exit 1
 fi
 unset NIRI_CONFIG
-./azure render
+./azure prepare-login
 profile=$(python3 -c 'import engine; print(engine.HOME)')
 export XDG_DATA_DIRS="$profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland

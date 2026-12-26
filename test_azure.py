@@ -51,7 +51,7 @@ class TestAzure(unittest.TestCase):
 
     def test_reject_before_write(self):
         e.apply(e.DEFAULT, install=True)
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(ValueError):
             e.apply(e.DEFAULT | {"size": -200})
         self.assertEqual(e.resolve(e.DEFAULT), e.read())
         e.NIRI.write_text("// edited")

@@ -338,6 +338,78 @@ class Sample(W.QFrame):
         )
 
 
+class AppPicker(W.QDialog):
+    def __init__(self, parent, apps, old, *, startup=False):
+        super().__init__(parent)
+        self.setWindowTitle(
+            "Добавить в автозагрузку" if startup else "Выбрать приложение"
+        )
+        area = W.QApplication.primaryScreen().availableGeometry()
+        self.resize(min(476, area.width() - 50), min(506, area.height() - 112))
+        self.value = old
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        self.search = W.QLineEdit(placeholderText="Приложение или имя файла")
+        self.search.setClearButtonEnabled(True)
+        layout.addWidget(self.search)
+        self.items = W.QListWidget()
+        self.items.setIconSize(C.QSize(24, 24))
+        self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.items.setAccessibleName("Приложения")
+        layout.addWidget(self.items, 1)
+        for key, app in sorted(
+            apps.items(),
+            key=lambda it: (not it[0].startswith(":"), it[1].name.casefold()),
+        ):
+            if startup and (key in parent.autostart or key == ":camera"):
+                continue
+            entry = W.QListWidgetItem(
+                G.QIcon.fromTheme(app.icon, icon("app")), app.name
+            )
+            entry.setData(Qt.ItemDataRole.UserRole, key)
+            entry.setData(257, f"{app.name} {app.terms} {key}".casefold())
+            entry.setToolTip("LumenOS" if key.startswith(":") else key)
+            self.items.addItem(entry)
+            if key == old:
+                self.items.setCurrentItem(entry)
+        if self.items.currentRow() < 0:
+            self.items.setCurrentRow(0)
+        self.items.itemActivated.connect(self.choose)
+        self.search.textChanged.connect(self.find_apps)
+        self.search.returnPressed.connect(self.choose)
+        G.QShortcut(G.QKeySequence("Down"), self.search, activated=self.items.setFocus)
+        bar, actions = box(True)
+        if not startup and old:
+            actions.addWidget(btn("Очистить", self.clear))
+        actions.addStretch()
+        actions.addWidget(btn("Отмена", self.reject))
+        actions.addWidget(btn("Выбрать", self.choose, "primary"))
+        for button in bar.findChildren(W.QPushButton):
+            button.setAutoDefault(False)
+        layout.addWidget(bar)
+
+    def find_apps(self, text):
+        words = text.casefold().split()
+        first = -1
+        for index in range(self.items.count()):
+            item = self.items.item(index)
+            shown = all(word in item.data(257) for word in words)
+            item.setHidden(not shown)
+            if first == -1 and shown:
+                first = index
+        self.items.setCurrentRow(first)
+
+    def clear(self):
+        self.value = ""
+        self.accept()
+
+    def choose(self, *_):
+        row = self.items.currentItem()
+        if row and not row.isHidden():
+            self.value = row.data(Qt.ItemDataRole.UserRole)
+            self.accept()
+
+
 class Window(W.QWidget):
     def __init__(self):
         super().__init__()
@@ -406,7 +478,12 @@ class Window(W.QWidget):
                 self.services,
                 "bluetooth wi-fi громкость микрофон",
             ),
-            ("app", "Приложения", self.applications, "браузер по умолчанию"),
+            (
+                "app",
+                "Приложения",
+                self.applications,
+                "браузер по умолчанию при входе автозапуск автозагрузка закрепить ярлыки сочетания",
+            ),
             ("term", "Терминал", self.terminal, "kitty fish консоль шрифт"),
             (
                 "privacy",
@@ -556,7 +633,7 @@ class Window(W.QWidget):
                 "halo": "Правый щелчок по Нимбу открывает быстрые настройки",
                 "term": "Настройки действуют в новых окнах терминала",
                 "style": "Выбери обои и акцент, затем нажми «Применить»",
-                "app": "Выбор для Win + B хранится в этой копии LumenOS",
+                "app": "Изменения ярлыков и автозапуска сохраняются по кнопке «Применить»",
                 "sound": "Звук и подключения общие для пользователя",
             }.get(name, "Изменения применяются к этому разделу")
         )
@@ -765,8 +842,9 @@ class Window(W.QWidget):
             layout,
             "Закреплённые приложения",
             "show_pins",
-            "Файлы, браузер и терминал на горизонтальной панели",
+            "Для горизонтальной панели. Выбери ярлыки в разделе «Приложения»",
         )
+        layout.addWidget(btn("Выбрать ярлыки…", lambda: self.select(self.ids["app"])))
         self.switch(
             layout, "Заголовок окна", "show_title", "В центре горизонтальной панели"
         )
@@ -1105,7 +1183,41 @@ class Window(W.QWidget):
         self.switch(layout, "Отключать при подключении мыши", "pad_external")
 
     def applications(self, layout):
-        from apps import browsers
+        from apps import inventory
+
+        self.apps, choices = inventory()
+        self.shortcuts = self.profile["shortcuts"].copy()
+        self.autostart = self.profile["autostart"].copy()
+        self.register(
+            shortcuts=lambda: self.shortcuts.copy(),
+            autostart=lambda: self.autostart.copy(),
+        )
+        layout.addWidget(label("Закреплённые приложения", "subtitle"))
+        note = label(
+            "Win + Ctrl + цифра работает на любом краю экрана. На горизонтальной панели эти же ярлыки видны рядом с Пуском.",
+            "hint",
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        grid = W.QGridLayout()
+        self.slots = []
+        for i in range(9):
+            button = btn("", lambda i=i: self.pick(i), "pin")
+            button.setSizePolicy(
+                W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Fixed
+            )
+            button.setIconSize(C.QSize(21, 21))
+            grid.addWidget(button, i // 3, i % 3)
+            self.slots.append(button)
+        layout.addLayout(grid)
+        bar, actions = box(True)
+        actions.addWidget(label("При входе в LumenOS", "subtitle"), 1)
+        self.add_startup = btn("＋  Добавить", lambda: self.pick(None))
+        actions.addWidget(self.add_startup)
+        layout.addWidget(bar)
+        self.jobs = W.QVBoxLayout()
+        layout.addLayout(self.jobs)
+        self.show_launchers()
 
         if shutil.which("octopi"):
             row(
@@ -1117,7 +1229,6 @@ class Window(W.QWidget):
                 ),
             )
 
-        choices = browsers()
         try:
             current = e.run("xdg-settings", "get", "default-web-browser", timeout=2)
         except (OSError, RuntimeError, subprocess.SubprocessError):
@@ -1166,6 +1277,70 @@ class Window(W.QWidget):
         layout.addSpacing(12)
         row(layout, "Терминал", label("Kitty    ·    Win + T", "key"))
         row(layout, "Файловый менеджер", label("Thunar    ·    Win + E", "key"))
+
+    def pick(self, slot):
+        dialog = AppPicker(
+            self,
+            self.apps,
+            self.shortcuts[slot] if slot is not None else "",
+            startup=slot is None,
+        )
+        if dialog.exec():
+            if slot is None:
+                self.autostart.append(dialog.value)
+            else:
+                self.shortcuts[slot] = dialog.value
+            self.show_launchers()
+        dialog.deleteLater()
+
+    def show_launchers(self):
+        def name(key):
+            return (
+                self.apps[key].name
+                if key in self.apps
+                else ("Недоступно" if key else "Добавить")
+            )
+
+        def forget(key):
+            self.autostart.remove(key)
+            self.show_launchers()
+
+        for idx, (button, key) in enumerate(
+            zip(self.slots, self.shortcuts, strict=True), 1
+        ):
+            title = name(key)
+            short = button.fontMetrics().elidedText(
+                title, Qt.TextElideMode.ElideRight, 72 if self.narrow else 110
+            )
+            button.setText(f"  {idx}    " + short.replace("&", "&&"))
+            button.setIcon(
+                G.QIcon.fromTheme(self.apps[key].icon, icon("app"))
+                if key in self.apps
+                else G.QIcon()
+            )
+            button.setToolTip(title + f"   ·   Win + Ctrl + {idx}")
+            button.setAccessibleName(f"Ярлык {idx}, {title}")
+        while self.jobs.count():
+            self.jobs.takeAt(0).widget().deleteLater()
+        if not self.autostart:
+            self.jobs.addWidget(
+                label(
+                    "Пока ничего. Добавь программы, которые нужны сразу после входа.",
+                    "hint",
+                )
+            )
+        for key in self.autostart:
+            holder, strip = box(True, "card", 8)
+            title = label(name(key), "field")
+            title.setSizePolicy(
+                W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred
+            )
+            strip.addWidget(title, 1)
+            remove = btn("Убрать", lambda k=key: forget(k))
+            remove.setAccessibleName("Убрать " + name(key))
+            strip.addWidget(remove)
+            self.jobs.addWidget(holder)
+        self.add_startup.setEnabled(len(self.autostart) < 12)
 
     def services(self, layout):
         self.sound_level = W.QSlider(Qt.Orientation.Horizontal)
@@ -1500,20 +1675,61 @@ class Window(W.QWidget):
                 "hint",
             ),
         )
+        self.switch(
+            layout,
+            "Аппаратное декодирование",
+            "hw_video",
+            "В «Видео Lumen» плеер mpv сам подберёт совместимый видеодекодер.",
+        )
         checks, actions = box(True)
+        self.check_btn = btn("Проверить драйверы", self.probe_drivers, "primary")
+        actions.addWidget(self.check_btn)
         actions.addWidget(
             btn(
-                "Проверить драйверы",
+                "Открыть видео",
                 lambda: self.safe(
-                    lambda: W.QMessageBox.information(self, "Intel", e.intel_status())
+                    lambda: subprocess.Popen([str(e.ROOT / "azure"), "video"])
                 ),
             )
         )
         if cards and shutil.which("powerprofilesctl"):
-            actions.addWidget(
-                btn("Сбалансированное питание", lambda: self.safe(self.balance))
-            )
+            actions.addWidget(btn("Баланс", lambda: self.safe(self.balance)))
         layout.addWidget(checks)
+        self.probe_job = None
+        self.driver_report = W.QPlainTextEdit()
+        self.driver_report.setReadOnly(True)
+        self.driver_report.setMinimumHeight(286)
+        self.driver_report.hide()
+        self.driver_report.setAccessibleName("Отчёт о графике")
+        layout.addWidget(self.driver_report)
+
+    def probe_drivers(self):
+        if self.probe_job is not None:
+            return
+        self.check_btn.setDisabled(True)
+        self.check_btn.setText("Проверяю…")
+        self.driver_report.show()
+        self.driver_report.setPlainText("Читаю сведения OpenGL, VA-API и Vulkan…")
+        self.pages.currentWidget().ensureWidgetVisible(self.driver_report)
+        proc = C.QProcess(self)
+        self.probe_job = proc
+
+        def complete(*_):
+            if self.probe_job is not proc:
+                return
+            self.probe_job = None
+            output = bytes(proc.readAllStandardOutput()).decode(errors="replace")
+            self.driver_report.setPlainText(
+                output.strip()
+                or "Проверка не завершилась. Проверь наличие пакета mesa-utils."
+            )
+            self.check_btn.setText("Повторить проверку")
+            self.check_btn.setEnabled(True)
+            proc.deleteLater()
+
+        proc.finished.connect(complete)
+        proc.errorOccurred.connect(complete)
+        proc.start(sys.executable, [str(e.ROOT / "diagnostics.py")])
 
     def balance(self):
         e.run("powerprofilesctl", "set", "balanced")
@@ -1530,6 +1746,7 @@ class Window(W.QWidget):
             ("Shift + I", "Оформление"),
             ("Shift + S", "Снимок экрана"),
             ("1 … 9", "Рабочее пространство"),
+            ("Ctrl + 1 … 9", "Закреплённое приложение"),
             ("B", "Браузер по умолчанию"),
             ("T", "Kitty"),
             ("I", "Настройки LumenOS"),
@@ -1634,6 +1851,7 @@ class Window(W.QWidget):
 def start(page="home"):
     app = W.QApplication(sys.argv)
     app.setDesktopFileName("azure-settings")
+    G.QIcon.setThemeName("Papirus-Dark")
     app.setStyle("Fusion")
     window = Window()
     window.select(window.ids.get(page, 0))

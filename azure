@@ -29,6 +29,10 @@ def main(action):
         e.nimb(p)
         e.wallpaper(p)
         sp.Popen(["/usr/bin/python3", str(ROOT / "lifecycle.py")])
+        if p["autostart"]:
+            import apps
+
+            apps.launch_at_login(p["autostart"])
         if not (e.HOME / "welcomed").exists():
             e.atomic(e.HOME / "welcomed", "1")
             if os.getenv("LUMEN_LIVE") == "1":
@@ -51,6 +55,40 @@ def main(action):
             os.execv(str(ROOT / "azure"), [str(ROOT / "azure"), "settings", "halo"])
     elif action == "menu":
         os.execl("/usr/bin/python3", "/usr/bin/python3", str(ROOT / "launcher.py"))
+    elif action == "shortcut":
+        import apps
+
+        if len(sys.argv) != 3 or sys.argv[2] not in list("123456789"):
+            raise ValueError("Используй номер приложения от 1 до 9")
+        key = read()["shortcuts"][int(sys.argv[2]) - 1]
+        if not key:
+            os.execl(str(ROOT / "azure"), str(ROOT / "azure"), "settings", "app")
+        args = apps.command(key)
+        try:
+            os.chdir(os.path.expanduser("~"))
+            if args[0] == "gtk-launch":
+                sp.run(args, check=True)
+            else:
+                os.execvp(args[0], args)
+        except (OSError, sp.SubprocessError):
+            os.execlp(
+                "notify-send",
+                "notify-send",
+                "LumenOS",
+                "Приложение недоступно. Выбери другое в настройках.",
+            )
+    elif action == "video":
+        sources = sys.argv[2:]
+        if not sources:
+            from PyQt6.QtWidgets import QApplication, QFileDialog
+
+            app = QApplication(sys.argv[:1])
+            sources, _ = QFileDialog.getOpenFileNames(
+                None, "Открыть видео", os.path.expanduser("~")
+            )
+            if not sources:
+                return
+        os.execvp("mpv", e.video_args(read(), sources))
     elif action == "terminal":
         os.chdir(os.path.expanduser("~"))
         args = ["kitty", "--config", str(e.HOME / "kitty.conf")]
@@ -165,6 +203,8 @@ def main(action):
         print("Конфиг восстановлен. Перезайди в сеанс niri.")
     elif action == "render":
         apply(read())
+    elif action == "prepare-login":
+        e.prepare_login()
     elif action in ("install", "activate", "sync", "finish-update"):
         # Older versions of ./update merge first, then invoke ./azure sync.
         if action == "sync":
@@ -182,7 +222,7 @@ def main(action):
         start(sys.argv[2] if len(sys.argv) > 2 else "home")
     else:
         sys.exit(
-            "azure [settings|quick|wifi|nimb|menu|terminal|clipboard|lock|restore|sync|paths|search|windows]"
+            "azure [settings|quick|wifi|nimb|menu|shortcut|terminal|video|clipboard|lock|restore|sync|paths|search|windows]"
         )
 
 

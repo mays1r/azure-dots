@@ -66,7 +66,9 @@ inspect() {
         [[ -f $file && ! -L $file ]] || fail "Ожидался обычный файл $file"
         [[ ! -L $target ]] || fail "Проверь ссылку $target"
         if [[ -e $target ]]; then
-            [[ -f $target ]] && cmp -s "$file" "$target" || fail "Уже есть другой файл $target. Сохрани его и проверь вручную."
+            if [[ ! -f $target ]] || ! cmp -s "$file" "$target"; then
+                fail "Уже есть другой файл $target. Сохрани его и проверь вручную."
+            fi
         fi
     done
     [[ -x $runner ]] || needs_runner=1

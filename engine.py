@@ -46,8 +46,51 @@ INTEL = json.loads((ROOT / "profiles/intel.json").read_text())
 DEFAULT = json.loads((ROOT / "profiles/default.json").read_text())
 
 
+class InvalidProfile(ValueError):
+    """The given JSON does not describe a desktop profile."""
+
+
 def resolve(settings):
+    import apps
+
+    if not isinstance(settings, dict):
+        raise InvalidProfile("Нужен профиль LumenOS в формате JSON")
     p = DEFAULT | settings
+    for key, default in DEFAULT.items():
+        if isinstance(default, float):
+            if type(p[key]) not in (int, float):
+                raise ValueError(f"Проверь число в настройке {key}")
+        elif type(p[key]) is not type(default):
+            raise ValueError(f"Неверный тип настройки {key}")
+        elif isinstance(default, str) and p[key] and not p[key].isprintable():
+            raise ValueError(f"Проверь текст в настройке {key}")
+    for key, low, high in (
+        ("size", 1, 256),
+        ("gaps", 0, 128),
+        ("radius", 0, 128),
+        ("repeat_delay", 1, 5000),
+        ("repeat_rate", 1, 500),
+        ("speed", -1, 1),
+        ("pad_speed", -1, 1),
+        ("scroll", 0.01, 10),
+        ("pad_scroll", 0.01, 10),
+        ("thickness", 30, 64),
+        ("alpha", 30, 100),
+    ):
+        if not low <= p[key] <= high:
+            raise ValueError(f"Настройка {key} вне диапазона {low}…{high}")
+    if p["edge"] not in EDGES:
+        raise ValueError("Проверь положение панели")
+    if not re.fullmatch(r"[a-z]{2,3}(,[a-z]{2,3}){0,3}", p["layout"]):
+        raise ValueError("Проверь имена раскладок")
+    if p["browser"] and not apps.desktop_id(p["browser"]):
+        raise ValueError("Проверь браузер по умолчанию")
+    if not p["cursor"] or "/" in p["cursor"]:
+        raise ValueError("Проверь тему курсора")
+    if p["wallpaper"] and not Path(p["wallpaper"]).is_absolute():
+        raise ValueError("Укажи полный путь к обоям")
+    apps.validate(p["shortcuts"], p["autostart"])
+    displays.kdl(p["outputs"])
     cpu, cards = hardware()
     mode = p["profile_mode"]
     if mode not in ("auto", "intel", "standard"):
@@ -62,13 +105,41 @@ def resolve(settings):
     return p
 
 
-def read():
-    file = HOME / "profile.json"
-    settings = json.loads(file.read_text()) if file.exists() else {}
+def parse_profile(raw):
+    settings = json.loads(raw)
+    if not isinstance(settings, dict):
+        raise InvalidProfile("Профиль должен быть объектом JSON")
     if "profile_mode" not in settings and "intel" in settings:
         settings["profile_mode"] = "auto" if settings["intel"] else "standard"
         settings["pad_speed"] = settings.get("speed", 0.0)
     return resolve(settings)
+
+
+def read():
+    file = HOME / "profile.json"
+    return parse_profile(file.read_bytes()) if file.exists() else resolve({})
+
+
+def prepare_login():
+    """Recover an invalid JSON profile, without discarding unrecognized user data."""
+    profile = HOME / "profile.json"
+    try:
+        p = read()
+    except (ValueError, OverflowError, RecursionError):
+        if not installed():
+            raise
+        original = profile.read_bytes()
+        backup = HOME / ("profile.invalid." + str(time.time_ns()) + ".json")
+        with backup.open("xb") as file:
+            os.fchmod(file.fileno(), 0o600)
+            file.write(original)
+        try:
+            p = parse_profile((HOME / "last-good.json").read_bytes())
+        except (OSError, ValueError, OverflowError, RecursionError):
+            p = resolve({})
+        atomic(HOME / "recovered", backup.name)
+    # Dependency failures are never treated as corrupt user data.
+    apply(p)
 
 
 def run(*args, timeout=10):
@@ -109,8 +180,11 @@ def kdl(p):
     content = content.replace("@GAPS@", str(p["gaps"])).replace("@SHADOW@", shadow)
     content = content.replace("@RADIUS@", str(p["radius"]))
     content = content.replace("@ACCENT@", p["accent"])
-    if not re.fullmatch(r"[a-z]{2,3}(,[a-z]{2,3}){0,3}", p["layout"]):
-        raise ValueError("Проверь имена раскладок")
+    bindings = "\n".join(
+        f'    Mod+Ctrl+{i} repeat=false {{ spawn "{root}/azure" "shortcut" "{i}"; }}'
+        for i in range(1, 10)
+    )
+    content = content.replace("@APP_KEYS@", bindings)
     content += f'''
 spawn-at-startup "{root}/azure" "session"
 input {{
@@ -161,21 +235,30 @@ window-rule {{
     if os.getenv("LUMEN_LIVE") == "1":
         content += """
 window-rule {
-    match app-id=r#"(?i)^(org[.]calamares[.])?calamares$"#
+    match app-id=r#"(?i)^((io|org)[.]calamares[.])?calamares$"#
     open-maximized true
 }
 """
     return content + displays.kdl(p["outputs"])
 
 
-def waybar(p):
+def pin_modules(p):
+    import apps
+
+    if p["edge"] in ("left", "right") or not p["show_pins"]:
+        return {}, ""
+    return apps.pin_modules(p["shortcuts"], shlex.quote(str(ROOT / "azure")))
+
+
+def waybar(p, pins=None):
     side = p["edge"] in ("left", "right")
     azure = shlex.quote(str(ROOT / "azure"))
     margin = 9 if p["bar_float"] else 0
-    left = ["custom/search"]
-    if p["show_pins"] and not side:
-        left.extend(["custom/files", "custom/browser", "custom/terminal"])
-    left.append("niri/workspaces")
+    if pins is None:
+        pins = pin_modules(p)[0]
+    left = ["custom/search", *pins, "niri/workspaces"]
+    if side and p["show_tasks"]:
+        left.append("niri/window")
     right = ["niri/language", "network", "wireplumber", "battery", "custom/quick"]
     if p["show_load"] and not side:
         right[:0] = ["cpu", "memory"]
@@ -193,21 +276,7 @@ def waybar(p):
         "modules-left": left,
         "modules-center": [] if side or not p["show_title"] else ["niri/window"],
         "modules-right": right,
-        "custom/files": {
-            "format": "󰉋",
-            "on-click": "thunar",
-            "tooltip-format": "Файлы  ·  Win + E",
-        },
-        "custom/terminal": {
-            "format": "",
-            "on-click": azure + " terminal",
-            "tooltip-format": "Терминал  ·  Win + T",
-        },
-        "custom/browser": {
-            "format": "󰖟",
-            "on-click": azure + " browser",
-            "tooltip-format": "Браузер  ·  Win + B",
-        },
+        **pins,
         "cpu": {
             "format": "  {usage}%",
             "interval": 8 if p["intel"] else 4,
@@ -227,15 +296,20 @@ def waybar(p):
         "niri/workspaces": {
             "format": "{index}",
             "workspace-taskbar": {
-                "enable": p["show_tasks"],
+                "enable": p["show_tasks"] and not side,
                 "icon-size": 19,
-                "orientation": "vertical" if side else "horizontal",
             },
         },
         "niri/window": {
-            "format": "{title}",
+            "format": "" if side else "{title}",
+            "icon": side,
+            "icon-size": 20,
             "max-length": 20,
-            "on-click": "niri msg action toggle-overview",
+            "on-click": azure + " windows"
+            if side
+            else "niri msg action toggle-overview",
+            "on-scroll-up": "niri msg action focus-column-left",
+            "on-scroll-down": "niri msg action focus-column-right",
         },
         "niri/language": {
             "format": "{shortDescription}",
@@ -284,14 +358,17 @@ def waybar(p):
 
 
 def render(p, directory):
-    if (
-        p["edge"] not in EDGES
-        or not 30 <= p["thickness"] <= 64
-        or not 30 <= p["alpha"] <= 100
-    ):
-        raise ValueError("Недопустимые параметры панели")
-    style = (ROOT / "waybar.css").read_text()
+    pins, extra_style = pin_modules(p)
+    style = (ROOT / "waybar.css").read_text() + extra_style
     side = p["edge"] in ("left", "right")
+    if side:
+        width = p["thickness"]
+        style += f"""
+#custom-search {{min-width:{width - 12}px; margin:6px 5px;}}
+#custom-quick {{min-width:{width - 4}px;}}
+#workspaces button {{padding-left:{max(4, (width - 20) // 2)}px;}}
+#window {{margin:7px 0 7px {(width - 22) // 2}px;}}
+"""
     line = {"top": "0 -1px", "bottom": "0 1px", "left": "-1px 0", "right": "1px 0"}[
         p["edge"]
     ]
@@ -307,7 +384,7 @@ def render(p, directory):
     for name, content in [
         *design.templates(p),
         ("profile.json", json.dumps(p, ensure_ascii=False, indent=2)),
-        ("waybar.json", json.dumps(waybar(p), ensure_ascii=False, indent=2)),
+        ("waybar.json", json.dumps(waybar(p, pins), ensure_ascii=False, indent=2)),
         ("waybar.css", style),
         ("desktop.kdl", kdl(p)),
     ]:
@@ -409,6 +486,9 @@ def apply(p, install=False, isolated=False):
             atomic(NIRI, ENTRY)
         if isolated:
             atomic(HOME / "owner", str(ROOT))
+        good = HOME / "last-good.json"
+        if "profile.json" in changed or not good.is_file():
+            atomic(good, (HOME / "profile.json").read_text())
 
     if os.environ.get("NIRI_SOCKET") and current_session():
         bar(reload=bool({"waybar.css", "waybar.json"} & changed))
@@ -574,31 +654,32 @@ Categories=System;
 """,
         )
 
+    atomic(
+        target / "lumen-video.desktop",
+        f"""[Desktop Entry]
+Type=Application
+Name=Lumen Video
+Name[ru]=Видео Lumen
+TryExec=mpv
+Exec="{command}" video %U
+Icon=mpv
+Categories=AudioVideo;Player;Video;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;
+""",
+    )
 
-def intel_status():
-    import glob
 
-    packages = ("mesa", "intel-ucode", "intel-media-driver", "vulkan-intel")
-    lines = []
-    if shutil.which("pacman"):
-        for pkg in packages:
-            result = sp.run(
-                ["pacman", "-Q", pkg], check=False, capture_output=True, text=True
-            )
-            lines.append(
-                result.stdout.strip()
-                if not result.returncode
-                else pkg + "   ·   нет пакета"
-            )
-    for file in glob.glob("/sys/class/drm/card[0-9]*/device/driver"):
-        if Path(file).parent.joinpath("vendor").read_text().strip() == "0x8086":
-            lines.append("GPU   ·   " + Path(file).resolve().name)
-    path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver")
-    if path.exists():
-        lines.append("CPU   ·   " + path.read_text().strip())
-    if shutil.which("powerprofilesctl"):
-        lines.append("Питание   ·   " + run("powerprofilesctl", "get"))
-    return "\n".join(lines) or "Не удалось получить данные о драйверах."
+def video_args(p, sources):
+    # VA-API uses the libva selection made by 'start'. Auto-safe also allows
+    # CPU fallback on unsupported codecs and external GPUs.
+    decoder = "auto-safe" if p["hw_video"] else "no"
+    return [
+        "mpv",
+        "--player-operation-mode=pseudo-gui",
+        "--hwdec=" + decoder,
+        "--",
+        *sources,
+    ]
 
 
 def session_link():

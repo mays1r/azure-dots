@@ -39,6 +39,8 @@
   "nimb_clock": true,
   "show_tasks": true,
   "show_pins": true,
+  "shortcuts": [":files", ":browser", ":terminal", "", "", "", "", "", ""],
+  "autostart": [],
   "show_tray": true,
   "bar_float": true,
   "show_load": false,
@@ -63,5 +65,6 @@
   "night_mode": "off",
   "temperature": 4300,
   "sunrise": "07:00",
-  "sunset": "21:00"
+  "sunset": "21:00",
+  "hw_video": true
 }
