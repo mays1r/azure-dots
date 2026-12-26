@@ -1,0 +1,78 @@
+# LumenOS · native GRUB gfxmenu
+desktop-color: "#0d1b34"
+desktop-image: "lumen.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "center"
+desktop-image-v-align: "center"
+title-text: ""
+message-color: "#e4efff"
+message-bg-color: "#0d1b34"
+terminal-left: "5%"
+terminal-top: "8%"
+terminal-width: "90%"
+terminal-height: "82%"
+
++ label {
+    left = 7%
+    top = 10%
+    width = 44%
+    height = 26
+    color = "#a0d4ff"
+    font = "Lumen Regular 16"
+    text = "C A C H Y O S    /    N I R I"
+}
++ label {
+    left = 7%
+    top = 15%
+    width = 44%
+    height = 68
+    color = "#f7fbff"
+    font = "Lumen Regular 48"
+    text = "LumenOS"
+}
++ boot_menu {
+    left = 6%
+    top = 29%
+    width = 42%
+    height = 54%
+    item_font = "Lumen Regular 18"
+    item_color = "#d7e8ff"
+    selected_item_color = "#0b2140"
+    selected_item_font = "Lumen Regular 18"
+    selected_item_pixmap_style = "active_*.png"
+    item_height = 27
+    item_padding = 5
+    item_spacing = 4
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 9
+    scrollbar = true
+}
++ progress_bar {
+    id = "__timeout__"
+    left = 7%
+    top = 85%
+    width = 39%
+    height = 4
+    fg_color = "#95dcff"
+    bg_color = "#354560"
+    border_color = "#354560"
+    show_text = false
+}
++ label {
+    left = 7%
+    top = 91%
+    width = 46%
+    height = 25
+    font = "Lumen Regular 16"
+    color = "#bcd4ec"
+    text = "Enter   Запуск            E   Параметры"
+}
+
++ image {
+    left = 0
+    top = 0
+    width = 53%
+    height = 100%
+    file = "glass.png"
+}

@@ -2,9 +2,13 @@
 
 Рабочий стол на **CachyOS + Niri** с русскоязычными настройками. Внизу — панель задач, сверху — Нимб с плеером, таймером и календарём. Положение, цвета, обои, эффекты и виджеты меняются без правки конфигов.
 
-[Скачать рабочий стол](https://github.com/mays1r/azure-dots/archive/refs/heads/lumen.tar.gz) · [Установка и возврат](docs/INSTALL.md) · [Руководство](docs/GUIDE.md) · [Экран входа](docs/SDDM.md)
+[Скачать рабочий стол](https://github.com/mays1r/azure-dots/archive/refs/heads/lumen.tar.gz) · [Установка и возврат](docs/INSTALL.md) · [Руководство](docs/GUIDE.md) · [Экран входа](docs/SDDM.md) · [Live-образ и сборка](docs/LIVE.md)
 
 ![Рабочий стол LumenOS в настоящем сеансе Niri](docs/desktop.png)
+
+## С флешки
+
+При загрузке с ISO выбери **Запустить LumenOS**. В пробном сеансе можно проверить устройства до запуска Calamares. Для установки на диск нужен интернет. [Инструкция и резервный вариант](docs/LIVE.md).
 
 ## Уже есть CachyOS
 

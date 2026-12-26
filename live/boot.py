@@ -21,12 +21,39 @@ def menu(data, grub):
         data = data.replace(
             'menuentry "CachyOS LTS Kernel"', 'menuentry "LumenOS - Niri (LTS)"'
         )
-        data = data.replace(
-            "Welcome to CachyOS $CACHYOS_VERSION Live ISO", "LumenOS Live  /  CachyOS"
+        header = data.index("# Welcome Text")
+        content = (
+            data.index("# Menu entries")
+            if "# Menu entries" in data
+            else data.index('menuentry "LumenOS - Niri"')
         )
-        data = data.replace(
-            "CachyOS Legacy Hardware (GPU nomodeset)", "CachyOS - Plasma (nomodeset)"
+        data = (
+            data[:header]
+            + """
+# Use the upstream text menu if a platform doesn't support gfxmenu.
+if [ -f /boot/lumen/theme.txt ]; then
+    insmod gfxmenu
+    insmod png
+    if loadfont /boot/lumen/16.pf2 /boot/lumen/18.pf2 /boot/lumen/48.pf2; then
+        set theme=/boot/lumen/theme.txt
+        export theme
+    fi
+fi
+
+"""
+            + data[content:]
         )
+        for old, new in (
+            ("LumenOS - Niri (LTS)", "Niri   /   ядро LTS"),
+            ("LumenOS - Niri", "Запустить LumenOS"),
+            ("CachyOS - Plasma (recovery)", "Plasma   /   запасной сеанс"),
+            ("CachyOS Legacy Hardware (GPU nomodeset)", "Plasma   /   nomodeset"),
+            ("Run Memtest86+ (RAM test)", "Проверка памяти"),
+            ("UEFI Firmware Settings", "Параметры UEFI"),
+            ("System shutdown", "Выключить"),
+            ("System restart", "Перезагрузить"),
+        ):
+            data = data.replace(old, new)
     else:
         standard, extra = data.split("# Fallback", 1)
         fallback = (

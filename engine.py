@@ -158,6 +158,13 @@ window-rule {{
 }}
 {design.rules(p)}
 '''
+    if os.getenv("LUMEN_LIVE") == "1":
+        content += """
+window-rule {
+    match app-id=r#"(?i)^(org[.]calamares[.])?calamares$"#
+    open-maximized true
+}
+"""
     return content + displays.kdl(p["outputs"])
 
 

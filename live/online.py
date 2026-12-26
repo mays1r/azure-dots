@@ -14,6 +14,19 @@ def launcher(code):
     ):
         raise ValueError("Unsupported CachyOS installer script")
     # The original launcher still opens unmodified settings in the rescue session.
+    # Keep the existing, signed keyring on network errors. Only refresh the
+    # ephemeral Live environment and propagate pacman failures to the GUI.
+    code = (
+        "\n".join(
+            line + " || exit 69"
+            if line.lstrip().startswith(("sudo pacman ", "sudo pacman-key "))
+            else line
+            for line in code.splitlines()
+            if not line.lstrip().startswith("sudo rm ")
+            and "Remove current keyring" not in line
+        )
+        + "\n"
+    )
     code = code.replace(copy, "sudo /usr/local/lib/lumen-live/configure || exit 65")
     code = code.replace(
         "main() {",
