@@ -9,6 +9,8 @@ base=$(realpath -e "${2:?extracted base settings}")
 cd "$(dirname "$(realpath "$0")")/.."
 install -d "$stage"/{opt/lumenos,usr/local/bin,usr/local/lib/lumen-live,etc/plasmalogin.conf.d,etc/systemd/system/multi-user.target.wants,usr/share/wayland-sessions,usr/share/applications}
 touch "$stage/etc/lumen-live"
+install -d "$stage/usr/lib/locale"
+localedef --no-archive -i ru_RU -f "${CHARMAP:-UTF-8}" "$stage/usr/lib/locale/ru_RU.utf8"
 # Export only committed content. The bundle bootstraps an offline user checkout.
 [[ $(git branch --show-current) == lumen && -z $(git status --porcelain) ]] || {
     echo 'Use a clean checkout of the lumen branch.' >&2

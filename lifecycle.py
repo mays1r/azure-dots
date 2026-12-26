@@ -34,6 +34,30 @@ def managed(p):
     jobs = {"idle": idle_args(p), "alerts": ["mako", "-c", str(e.HOME / "mako.conf")]}
     if os.getenv("LUMEN_LIVE") == "1":
         jobs.pop("idle")
+    if p["night_mode"] != "off":
+
+        def minutes(value):
+            hh, mm = map(int, value.split(":"))
+            return hh * 60 + mm
+
+        delta = abs(minutes(p["sunrise"]) - minutes(p["sunset"]))
+        duration = max(1, min(900, 30 * min(delta, 1440 - delta)))
+        always = p["night_mode"] == "on"
+        temp = p["temperature"]
+        # wlsunset requires the day temperature to exceed the night temperature.
+        jobs["night"] = [
+            "wlsunset",
+            "-t",
+            str(temp),
+            "-T",
+            str(temp + 1 if always else 6500),
+            "-s",
+            "21:00" if always else p["sunset"],
+            "-S",
+            "07:00" if always else p["sunrise"],
+            "-d",
+            str(duration),
+        ]
     if p["clip_history"]:
         jobs["clipboard"] = [
             "wl-paste",
@@ -82,7 +106,7 @@ def launch():
     def refresh(*_):
         p = e.read()
         desired = managed(p)
-        for key in ("idle", "alerts", "widget", "clipboard"):
+        for key in ("idle", "alerts", "widget", "clipboard", "night"):
             old, args = children.get(key), desired.get(key)
             if old and old.args == args:
                 continue

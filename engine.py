@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import design
+import displays
 
 ROOT = Path(__file__).resolve().parent
 CONF = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -157,10 +158,7 @@ window-rule {{
 }}
 {design.rules(p)}
 '''
-    for name, settings in p["outputs"].items():
-        mode, scale = settings
-        content += f"output {json.dumps(name)} {{ mode {json.dumps(mode)}; scale {float(scale)}; }}\n"
-    return content
+    return content + displays.kdl(p["outputs"])
 
 
 def waybar(p):

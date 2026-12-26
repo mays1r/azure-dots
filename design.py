@@ -1,5 +1,6 @@
 """Lumen's presets. Templates contain no shell code supplied by the user."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -113,6 +114,15 @@ def templates(p):
 
 
 def validate(p):
+    if p["night_mode"] not in ("off", "auto", "on"):
+        raise ValueError("Проверь режим ночного света")
+    for key in ("sunrise", "sunset"):
+        if not isinstance(p[key], str) or not re.fullmatch(
+            r"(?:[01]\d|2[0-3]):[0-5]\d", p[key]
+        ):
+            raise ValueError("Нужно время в формате ЧЧ:ММ")
+    if p["night_mode"] == "auto" and p["sunrise"] == p["sunset"]:
+        raise ValueError("Выбери разное время начала и конца ночного света")
     if (
         p["theme"] not in THEMES
         or p["accent"] not in ACCENTS
@@ -128,6 +138,7 @@ def validate(p):
         ("animation_speed", 50, 200),
         ("blur_passes", 1, 5),
         ("lock_minutes", 0, 180),
+        ("temperature", 2200, 6000),
     ):
         if type(p[key]) is not int or not low <= p[key] <= high:
             raise ValueError(f"Проверь настройку {key}")

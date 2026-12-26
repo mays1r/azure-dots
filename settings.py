@@ -11,8 +11,10 @@ from PyQt6 import QtSvg
 from PyQt6 import QtWidgets as W
 
 import design
+import displays
 import engine as e
 import tide
+from display_map import DisplayMap
 
 Qt = C.Qt
 ICONS = {
@@ -258,10 +260,6 @@ class Banner(W.QFrame):
         p.fillRect(self.rect(), shade)
 
 
-def mode_string(mode):
-    return f"{mode['width']}x{mode['height']}@{mode['refresh_rate'] / 1000:.3f}"
-
-
 class Sample(W.QFrame):
     def __init__(self, host):
         super().__init__()
@@ -393,7 +391,12 @@ class Window(W.QWidget):
                 self.appearance,
                 "обои фон окна анимации зазор цвет акцент blur размытие тема экран входа",
             ),
-            ("screen", "Экраны", self.screens, "монитор частота разрешение масштаб"),
+            (
+                "screen",
+                "Экраны",
+                self.screens,
+                "монитор частота разрешение масштаб поворот ночной свет температура vrr дисплей",
+            ),
             ("keys", "Клавиатура", self.keyboard, "язык раскладка повтор"),
             ("mouse", "Мышь и курсор", self.input_page, "указатель прокрутка скорость"),
             ("pad", "Тачпад", self.touchpad, "касание жесты прокрутка"),
@@ -536,6 +539,8 @@ class Window(W.QWidget):
         name, title, _, _ = self.sections[index]
         self.title.setText(title)
         self.save_btn.setVisible(name in self.controls)
+        if name == "screen":
+            self.scan()
         if name == "sound":
             self.refresh_state()
         if name == "home":
@@ -1207,43 +1212,105 @@ class Window(W.QWidget):
             row(layout, title, action, "Нужен " + missing if missing else "")
 
     def screens(self, layout):
+        self.outputs = {}
         self.screen_list = W.QComboBox()
         self.mode = W.QComboBox()
         self.scale = W.QDoubleSpinBox()
         self.scale.setRange(0.5, 4.0)
         self.scale.setSingleStep(0.05)
         self.scale.setSuffix(" ×")
-        row(layout, "Активный экран", self.screen_list)
-        row(layout, "Разрешение и частота", self.mode)
-        row(layout, "Масштаб", self.scale)
-        self.screen_list.currentIndexChanged.connect(self.show_modes)
-        self.screen_note = label("", "hint")
-        layout.addWidget(self.screen_note)
-        buttons, line = box(True)
-        line.addWidget(btn("Обновить список", self.scan))
+        self.rotation = W.QComboBox()
+        for key, name in displays.TRANSFORMS.items():
+            self.rotation.addItem(name, key)
+        self.vrr = toggle(False)
+        self.place = W.QComboBox()
+        self.place.addItems(["Автоматически", "Вручную"])
+        self.coord_x = number(-100000, 100000, 0)
+        self.coord_y = number(-100000, 100000, 0)
+        self.coords, xy = box(True)
+        for axis, field in (("X", self.coord_x), ("Y", self.coord_y)):
+            xy.addWidget(label(axis, "hint"))
+            xy.addWidget(field)
+        self.map = DisplayMap()
+        self.map.choose.connect(
+            lambda name: self.screen_list.setCurrentIndex(
+                self.screen_list.findData(name)
+            )
+        )
+        self.map.moveTo.connect(self.place_screen)
+        layout.addWidget(self.map)
+        picker, head = box(True)
+        head.addWidget(self.screen_list, 1)
+        head.addWidget(btn("Обновить список", self.scan))
         self.test_btn = btn(
             "Проверить режим", lambda: self.safe(self.test_mode), "primary"
         )
-        line.addWidget(self.test_btn)
-        layout.addWidget(buttons)
+        head.addWidget(self.test_btn)
+        layout.addWidget(picker)
+        self.screen_note = label("", "hint")
+        self.screen_note.setWordWrap(True)
+        layout.addWidget(self.screen_note)
+        row(layout, "Разрешение и частота", self.mode)
+        row(layout, "Масштаб", self.scale)
+        row(layout, "Поворот", self.rotation)
+        row(
+            layout, "Переменная частота", self.vrr, "VRR, если доступна на этом дисплее"
+        )
+        row(layout, "Расположение", self.place, "Экран можно перетащить на схеме")
+        layout.addWidget(self.coords)
+        self.screen_list.currentIndexChanged.connect(self.show_modes)
+        for q in (self.coord_x, self.coord_y, self.scale):
+            q.valueChanged.connect(self.refresh_map)
+        for q in (self.mode, self.rotation, self.place):
+            q.currentIndexChanged.connect(self.refresh_map)
         self.scan()
+        layout.addWidget(label("Ночной свет", "subtitle"))
+        self.night = self.option(
+            layout,
+            "Тёплые цвета",
+            "night_mode",
+            [("off", "Выключено"), ("on", "Всегда"), ("auto", "По расписанию")],
+            "Общие для всех мониторов с поддержкой гамма-коррекции",
+        )
+        self.warmth = self.numeric(
+            layout, "Цветовая температура", "temperature", 2200, 6000, " К", 100
+        )
+        self.night_times = []
+        for key, title in (("sunset", "Тёплый свет с"), ("sunrise", "Дневной свет с")):
+            edit = W.QTimeEdit(C.QTime.fromString(self.profile[key], "HH:mm"))
+            edit.setDisplayFormat("HH:mm")
+            row(layout, title, edit)
+            self.register(**{key: lambda field=edit: field.time().toString("HH:mm")})
+            self.night_times.append(edit)
+
+        def enable_times():
+            self.warmth.setEnabled(self.night.currentData() != "off")
+            for item in self.night_times:
+                item.setEnabled(self.night.currentData() == "auto")
+
+        self.night.currentIndexChanged.connect(enable_times)
+        enable_times()
 
     def scan(self):
         self.screen_list.clear()
         self.mode.clear()
         self.test_btn.setEnabled(False)
+        self.map.load({}, None)
+        self.coords.hide()
         if not e.current_session():
-            self.screen_note.setText(
-                "Для настройки экранов войди в сеанс этой копии LumenOS."
-            )
+            self.screen_note.setText("Войди в LumenOS для настройки экранов.")
             return
         try:
             self.outputs = json.loads(e.msg("-j", "outputs"))
             for key, item in self.outputs.items():
-                if item["current_mode"] is not None and item["logical"]:
+                if item.get("current_mode") is not None and item.get("logical"):
                     self.screen_list.addItem(key, key)
             self.test_btn.setEnabled(self.screen_list.count() > 0)
-            self.screen_note.setText("Режимы получены от niri")
+            self.screen_note.setText(
+                "«Проверить режим» меняет экран. «Применить» сохраняет ночной свет."
+                if self.screen_list.count()
+                else "Нет активных мониторов"
+            )
         except (
             OSError,
             RuntimeError,
@@ -1252,65 +1319,119 @@ class Window(W.QWidget):
             subprocess.SubprocessError,
         ):
             self.screen_note.setText(
-                "Нет связи с niri. Открой настройки в сеансе Wayland."
+                "Нет связи с Niri. Открой настройки в сеансе Wayland."
             )
 
     def show_modes(self, index):
         if index < 0:
             return
-        output = self.outputs[self.screen_list.currentData()]
+        name = self.screen_list.currentData()
+        output = self.outputs[name]
+        state = displays.capture(name, output)
+        self.map.load(self.outputs, name)
         self.mode.clear()
         for mode in output["modes"]:
             self.mode.addItem(
                 f"{mode['width']} × {mode['height']}   ·   {mode['refresh_rate'] / 1000:g} Гц",
-                mode_string(mode),
+                displays.mode_string(mode),
             )
         self.mode.setCurrentIndex(output["current_mode"])
-        self.scale.setValue(output["logical"]["scale"])
+        self.scale.setValue(state["scale"])
+        self.rotation.setCurrentIndex(
+            max(0, self.rotation.findData(state["transform"]))
+        )
+        self.vrr.setChecked(bool(state["vrr"]))
+        self.vrr.setEnabled(state["vrr"] is not None)
+        self.coord_x.setValue(state["position"][0])
+        self.coord_y.setValue(state["position"][1])
+        existing = self.profile["outputs"].get(name, {})
+        self.place.setCurrentIndex(
+            1
+            if isinstance(existing, dict) and existing.get("position") is not None
+            else 0
+        )
+        self.refresh_map()
+
+    def place_screen(self, x, y):
+        self.place.setCurrentIndex(1)
+        self.coord_x.setValue(x)
+        self.coord_y.setValue(y)
+
+    def refresh_map(self):
+        name = self.screen_list.currentData()
+        manual = self.place.currentIndex() == 1
+        self.coords.setVisible(manual and name is not None)
+        if not name or self.mode.currentIndex() < 0:
+            return
+        output = self.outputs[name]
+        geo = output["logical"]
+        mode = output["modes"][self.mode.currentIndex()]
+        w, h = mode["width"], mode["height"]
+        if self.rotation.currentData().endswith(("90", "270")):
+            w, h = h, w
+        scale = self.scale.value()
+        self.map.change(
+            round(w / scale),
+            round(h / scale),
+            self.coord_x.value() if manual else geo["x"],
+            self.coord_y.value() if manual else geo["y"],
+        )
 
     def test_mode(self):
         name = self.screen_list.currentData()
-        output = json.loads(e.msg("-j", "outputs"))[name]
-        previous = (
-            mode_string(output["modes"][output["current_mode"]]),
-            str(output["logical"]["scale"]),
-        )
-        proposed = (self.mode.currentData(), str(self.scale.value()))
-        if not e.installed():
-            raise RuntimeError("Сначала установи LumenOS")
-        confirmed = False
+        if not e.current_session() or not e.installed():
+            raise RuntimeError("Для проверки войди в текущую копию LumenOS")
+        current = json.loads(e.msg("-j", "outputs")).get(name)
+        if not current:
+            self.scan()
+            raise RuntimeError("Экран больше не подключён")
+        previous = displays.capture(name, current)
+        proposed = {
+            "mode": self.mode.currentData(),
+            "scale": self.scale.value(),
+            "transform": self.rotation.currentData(),
+            "position": [self.coord_x.value(), self.coord_y.value()]
+            if self.place.currentIndex() == 1
+            else None,
+            "vrr": self.vrr.isChecked() if current.get("vrr_supported") else None,
+        }
         try:
-            for key, val in zip(("mode", "scale"), proposed):
-                e.msg("output", name, key, val)
-            dialog = W.QMessageBox(self)
-            dialog.setWindowTitle("Экран")
-            keep = dialog.addButton("Сохранить", W.QMessageBox.ButtonRole.AcceptRole)
-            undo = dialog.addButton("Вернуть", W.QMessageBox.ButtonRole.RejectRole)
-            dialog.setDefaultButton(undo)
-            timer = C.QTimer(dialog)
-            left = 15
+            with displays.Trial(name, previous, proposed, e.msg) as trial:
+                trial.apply()
+                dialog = W.QMessageBox(self)
+                dialog.setWindowTitle("Экран")
+                keep = dialog.addButton(
+                    "Сохранить", W.QMessageBox.ButtonRole.AcceptRole
+                )
+                undo = dialog.addButton("Вернуть", W.QMessageBox.ButtonRole.RejectRole)
+                dialog.setDefaultButton(undo)
+                timer = C.QTimer(dialog)
+                left = 15
 
-            def tick():
-                nonlocal left
-                dialog.setText(f"Сохранить режим? Возврат через {left} с")
-                if left <= 0:
-                    dialog.reject()
-                left -= 1
+                def tick():
+                    nonlocal left
+                    dialog.setText(f"Сохранить режим? Возврат через {left} с")
+                    if left <= 0:
+                        dialog.reject()
+                    left -= 1
 
-            timer.timeout.connect(tick)
-            tick()
-            timer.start(1000)
-            dialog.exec()
-            timer.stop()
-            if dialog.clickedButton() == keep:
-                self.commit(outputs=self.profile["outputs"] | {name: proposed})
-                confirmed = True
+                timer.timeout.connect(tick)
+                tick()
+                timer.start(1000)
+                dialog.exec()
+                timer.stop()
+                if dialog.clickedButton() == keep:
+                    if (
+                        not json.loads(e.msg("-j", "outputs"))
+                        .get(name, {})
+                        .get("logical")
+                    ):
+                        raise RuntimeError("Проверь подключение монитора")
+                    self.commit(
+                        outputs=self.profile["outputs"] | {name: trial.proposed}
+                    )
+                    trial.accept()
         finally:
-            if not confirmed:
-                try:
-                    e.msg("output", name, "mode", previous[0])
-                finally:
-                    e.msg("output", name, "scale", previous[1])
             C.QTimer.singleShot(400, self.scan)
 
     def configs(self, layout):

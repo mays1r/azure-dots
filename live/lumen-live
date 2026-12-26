@@ -3,6 +3,7 @@
 set -euo pipefail
 [[ $(id -u) != 0 && -f /etc/lumen-live ]] || exit 1
 cd /opt/lumenos
+export LANG=ru_RU.UTF-8 LANGUAGE=ru_RU:ru LC_MESSAGES=ru_RU.UTF-8
 export LUMEN_LIVE=1 PYTHONDONTWRITEBYTECODE=1
 fallback=$XDG_RUNTIME_DIR/lumen-no-output
 rm -f "$fallback"

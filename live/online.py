@@ -22,7 +22,15 @@ def launcher(code):
     exec 9>"${XDG_RUNTIME_DIR:?}/lumen-calamares.lock"
     flock -n 9 || exit 67""",
     )
-    return code
+    # The stock pkexec-wrapper passes a relative Wayland name but drops
+    # XDG_RUNTIME_DIR. Pass the verified absolute socket to the Qt client.
+    return code.replace(
+        run,
+        """local socket="${WAYLAND_DISPLAY:?}"
+    if [[ $socket != /* ]]; then socket="$XDG_RUNTIME_DIR/$socket"; fi
+    [[ -S $socket && -O $socket && $socket == "$XDG_RUNTIME_DIR/"* ]] || exit 68
+    exec sudo /usr/bin/env WAYLAND_DISPLAY="$socket" QT_QPA_PLATFORM=wayland LANG=ru_RU.UTF-8 /usr/bin/calamares""",
+    )
 
 
 if __name__ == "__main__":

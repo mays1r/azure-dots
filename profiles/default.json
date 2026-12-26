@@ -59,5 +59,9 @@
   "desk_clock": true,
   "desk_side": "left",
   "desk_note": false,
-  "show_clock": true
+  "show_clock": true,
+  "night_mode": "off",
+  "temperature": 4300,
+  "sunrise": "07:00",
+  "sunset": "21:00"
 }

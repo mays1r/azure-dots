@@ -198,7 +198,7 @@ def styles(accent):
     QLabel#symbol[on=true] {background:@AC@;}
     QFrame#tile,QFrame#card {background:rgba(182,202,243,19); border-radius:15px; border:1px solid rgba(216,233,255,24);}
     QFrame#tile[on=true],QPushButton#network[on=true] {background:rgba(@RGB@,38); border-color:rgba(@RGB@,73);}
-    
+
     QPushButton,QLineEdit {background:rgba(194,218,255,20); border-radius:10px; border:1px solid transparent;}
     QPushButton#action,QPushButton#primary,QPushButton#danger,QLineEdit {padding:10px 12px; font-weight:500;}
     QPushButton#primary {background:@AC@; color:#111526;}
