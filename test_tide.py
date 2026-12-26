@@ -29,9 +29,9 @@ class ThemeTest(unittest.TestCase):
         files = patch.multiple(
             tide,
             THEMES=themes,
-            TARGET=themes / "azure-tide",
+            TARGET=themes / "lumen-tide",
             MAIN=root / "sddm.conf",
-            DROP=root / "sddm.conf.d/zz-azure-tide.conf",
+            DROP=root / "sddm.conf.d/zz-lumen-tide.conf",
             VENDOR=root / "vendor",
             privileged=local,
             preview=list,

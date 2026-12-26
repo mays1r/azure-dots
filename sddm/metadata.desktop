@@ -1,10 +1,10 @@
 [SddmGreeterTheme]
-Name=Azure Tide
-Description=Moonlit coast for Azure
-Author=Azure
+Name=Lumen Tide
+Description=Moonlit coast for LumenOS
+Author=LumenOS
 Version=1.0
 Type=sddm-theme
 MainScript=Main.qml
-Theme-Id=azure-tide
+Theme-Id=lumen-tide
 Theme-API=2.0
 QtVersion=6

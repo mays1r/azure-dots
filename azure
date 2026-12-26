@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 import json
 import os
+import shutil
 import subprocess as sp
 import sys
 
+import design
 import engine as e
 from engine import ROOT, apply, bar, msg, read, restore
 
@@ -13,16 +15,82 @@ def main(action):
     os.environ["XDG_DATA_DIRS"] = ":".join(
         dict.fromkeys([str(e.HOME / "share"), *data])
     )
-    launcher = ["fuzzel", "--config", str(ROOT / "fuzzel.ini")]
+    launcher = ["fuzzel", "--config", str(e.HOME / "fuzzel.ini")]
     if action == "session":
+        from live.guard import available
+
+        if not available(msg):
+            return
         p = read()
-        e.atomic(e.HOME / "socket", os.environ["NIRI_SOCKET"])
         if json.loads((e.HOME / "profile.json").read_text()) != p:
             apply(p)
+        e.atomic(e.HOME / "socket", os.environ["NIRI_SOCKET"])
         bar()
         e.nimb(p)
         e.wallpaper(p)
-        sp.Popen(["mako", "-c", str(ROOT / "mako.conf")])
+        sp.Popen(["/usr/bin/python3", str(ROOT / "lifecycle.py")])
+        if not (e.HOME / "welcomed").exists():
+            e.atomic(e.HOME / "welcomed", "1")
+            if os.getenv("LUMEN_LIVE") == "1":
+                sp.Popen([str(ROOT / "azure"), "welcome"])
+            else:
+                sp.Popen([str(ROOT / "azure"), "settings", "home"])
+    elif action == "welcome":
+        import welcome
+
+        welcome.start()
+    elif action in ("wifi", "quick"):
+        import quick
+
+        quick.start("wifi" if action == "wifi" else "home")
+    elif action == "nimb":
+        if read()["nimb"]:
+            e.nimb(read())
+            e.atomic(e.HOME / "nimb-toggle", str(os.getpid()))
+        else:
+            os.execv(str(ROOT / "azure"), [str(ROOT / "azure"), "settings", "halo"])
+    elif action == "menu":
+        os.execl("/usr/bin/python3", "/usr/bin/python3", str(ROOT / "launcher.py"))
+    elif action == "terminal":
+        os.chdir(os.path.expanduser("~"))
+        args = ["kitty", "--config", str(e.HOME / "kitty.conf")]
+        if read()["shell"] == "fish":
+            os.environ["STARSHIP_CONFIG"] = str(e.HOME / "starship.toml")
+            os.environ["LUMEN_FISH_INIT"] = str(ROOT / "fish-init.fish")
+            args.extend(["fish", "-C", 'source "$LUMEN_FISH_INIT"'])
+        os.execvp("kitty", args)
+    elif action == "lock":
+        if os.getenv("LUMEN_LIVE") == "1":
+            os.execvp(
+                "notify-send",
+                ["notify-send", "LumenOS", "Блокировка отключена в пробном сеансе"],
+            )
+        os.execvp(
+            "swaylock",
+            [
+                "swaylock",
+                "-f",
+                "-C",
+                str(e.HOME / "lock.conf"),
+                "-i",
+                str(design.wallpaper(read())),
+            ],
+        )
+    elif action == "clipboard":
+        if not read()["clip_history"]:
+            os.execv(str(ROOT / "azure"), [str(ROOT / "azure"), "settings", "privacy"])
+        items = sp.check_output(["cliphist", "list"])
+        if not items:
+            os.execvp("notify-send", ["notify-send", "LumenOS", "Буфер пока пуст"])
+        choice = sp.run(
+            launcher + ["--dmenu", "--placeholder=История буфера"],
+            input=items,
+            stdout=sp.PIPE,
+            check=False,
+        )
+        if not choice.returncode and choice.stdout.strip() in items.splitlines():
+            data = sp.check_output(["cliphist", "decode"], input=choice.stdout)
+            sp.run(["wl-copy"], input=data, check=True)
     elif action == "feedback":
         tool = sys.argv[2]
         if tool not in ("wpctl", "brightnessctl"):
@@ -45,19 +113,26 @@ def main(action):
                 title = "Яркость"
             e.atomic(e.HOME / "feedback", title + "   " + level)
     elif action == "browser":
-        app = read()["browser"] or e.run("xdg-settings", "get", "default-web-browser")
+        app = read()["browser"]
+        if not app:
+            try:
+                app = e.run("xdg-settings", "get", "default-web-browser")
+            except RuntimeError:
+                app = ""
+            if not app and shutil.which("firefox"):
+                os.execlp("firefox", "firefox")
         if not app or "/" in app or app.startswith("-"):
-            raise ValueError("Выбери браузер в настройках Azure")
+            raise ValueError("Выбери браузер в настройках LumenOS")
         os.execlp("gtk-launch", "gtk-launch", app)
     elif action == "paths":
         print(
-            "Azure:",
+            "LumenOS:",
             ROOT,
             "\nПрофиль:",
             e.HOME,
             "\nВход через niri:",
             "да" if e.active() else "нет",
-            "\nAzure в SDDM:",
+            "\nLumenOS в SDDM:",
             e.session_link().resolve().parent
             if e.session_link().is_file()
             else "не выбран",
@@ -96,7 +171,7 @@ def main(action):
             sp.run([str(ROOT / "setup")], check=True)
         explicit = action in ("install", "activate")
         if not explicit and not e.installed():
-            raise RuntimeError("Сначала запусти ./install из каталога Azure.")
+            raise RuntimeError("Сначала запусти ./install из каталога LumenOS.")
         apply(read(), install=action == "activate", isolated=True)
         e.select_session(explicit=explicit)
         if e.session_link().resolve() == ROOT / "start":
@@ -104,9 +179,11 @@ def main(action):
     elif action == "settings":
         from settings import start
 
-        start()
+        start(sys.argv[2] if len(sys.argv) > 2 else "home")
     else:
-        sys.exit("azure [settings|restore|sync|paths|search|windows]")
+        sys.exit(
+            "azure [settings|quick|wifi|nimb|menu|terminal|clipboard|lock|restore|sync|paths|search|windows]"
+        )
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ def run(dest):
     models = {
         "sddm": backend,
         "userModel": Accounts(["mays1r", "guest"]),
-        "sessionModel": Accounts(["Azure", "Niri", "Plasma (Wayland)", "Xfce"]),
+        "sessionModel": Accounts(["LumenOS", "Niri", "Plasma (Wayland)", "Xfce"]),
         "keyboard": {
             "layouts": [{"shortName": "US"}],
             "currentLayout": 0,

@@ -3,7 +3,7 @@ layout {
     shadow { @SHADOW@; }
     focus-ring {
         width 1
-        active-gradient from="#8adaff" to="#7791ff" angle=135
+        active-gradient from="@ACCENT@" to="#7791ff" angle=135
         inactive-color "#273951"
     }
     default-column-width { proportion 0.54; }
@@ -22,18 +22,60 @@ window-rule {
     clip-to-geometry true
 }
 window-rule {
-    match app-id=r#"^azure-settings$"#
+    match app-id=r#"^(azure-settings|lumen-welcome)$"#
     draw-border-with-background false
     open-floating true
 }
+screenshot-path "~/Pictures/Screenshots/Lumen %Y-%m-%d %H-%M-%S.png"
+window-rule {
+    match app-id=r#"^(lumen-note-editor|pavucontrol|org.pulseaudio.pavucontrol|blueman-manager|nm-connection-editor|org.gnome.FileRoller)$"#
+    open-floating true
+}
 binds {
+    Mod+A hotkey-overlay-title="Быстрые настройки" { spawn "@ROOT@/azure" "quick"; }
+    Mod+N hotkey-overlay-title="Нимб" { spawn "@ROOT@/azure" "nimb"; }
+    Mod+D hotkey-overlay-title="Быстрый поиск" { spawn "@ROOT@/azure" "search"; }
+    Mod+Shift+V hotkey-overlay-title="История буфера" { spawn "@ROOT@/azure" "clipboard"; }
+    Mod+Shift+I hotkey-overlay-title="Оформление" { spawn "@ROOT@/azure" "settings" "style"; }
+    Mod+Shift+N { spawn "@ROOT@/azure" "wifi"; }
+    Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+    Mod+Ctrl+Escape { spawn "@ROOT@/azure" "settings" "chip"; }
+    Mod+Comma { consume-window-into-column; }
+    Mod+Period { expel-window-from-column; }
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    Mod+C { center-column; }
+    Mod+Shift+S { screenshot; }
+    Mod+Shift+W { switch-focus-between-floating-and-tiling; }
+    XF86AudioPlay allow-when-locked=true { spawn "playerctl" "play-pause"; }
+    XF86AudioNext allow-when-locked=true { spawn "playerctl" "next"; }
+    XF86AudioPrev allow-when-locked=true { spawn "playerctl" "previous"; }
+    Mod+1 { focus-workspace 1; }
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+Shift+6 { move-column-to-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+Shift+7 { move-column-to-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+Shift+8 { move-column-to-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+    Mod+Shift+9 { move-column-to-workspace 9; }
+
     Mod+W hotkey-overlay-title="Переключить окно" { spawn "@ROOT@/azure" "windows"; }
-    Mod+Space hotkey-overlay-title="Найти приложение" { spawn "@ROOT@/azure" "search"; }
+    Mod+Space hotkey-overlay-title="Найти приложение" { spawn "@ROOT@/azure" "menu"; }
     Mod+B hotkey-overlay-title="Браузер" { spawn "@ROOT@/browser"; }
-    Mod+T hotkey-overlay-title="Терминал" { spawn "kitty" "--config" "@ROOT@/kitty.conf"; }
-    Mod+I hotkey-overlay-title="Настройки Azure" { spawn "@ROOT@/azure"; }
+    Mod+T hotkey-overlay-title="Терминал" { spawn "@ROOT@/azure" "terminal"; }
+    Mod+I hotkey-overlay-title="Настройки LumenOS" { spawn "@ROOT@/azure"; }
     Mod+E { spawn "thunar"; }
-    Mod+L { spawn "swaylock" "-c" "101c32"; }
+    Mod+L { spawn "@ROOT@/azure" "lock"; }
     Mod+Shift+Slash { show-hotkey-overlay; }
     Mod+Shift+Space { switch-layout "next"; }
     Mod+Q repeat=false { close-window; }

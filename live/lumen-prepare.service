@@ -1,0 +1,14 @@
+[Unit]
+Description=Prepare LumenOS Live session and desktop caches
+After=local-fs.target systemd-sysusers.service
+Before=display-manager.service
+ConditionPathExists=/etc/lumen-live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/lumen-live/prepare
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

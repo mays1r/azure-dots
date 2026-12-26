@@ -1,23 +1,33 @@
 #!/bin/bash
 set -euo pipefail
-(( EUID != 0 )) || { echo "Запускай обновление без sudo."; exit 1; }
+(( EUID != 0 )) || { echo 'Запускай обновление без sudo.'; exit 1; }
 cd "$(dirname "$(realpath "$0")")"
 export GIT_TERMINAL_PROMPT=0
-[[ -d .git && $(git branch --show-current) == main ]] || { echo 'Нужна ветка main в Git-клоне.'; exit 1; }
-[[ -z $(git status --porcelain) ]] || { echo 'Есть локальные изменения. Сохрани их в Git.'; exit 1; }
-url=$(git remote get-url origin)
-case "$url" in https://github.com/mays1r/azure-dots|https://github.com/mays1r/azure-dots.git|git@github.com:mays1r/azure-dots.git) ;; *) echo 'Неизвестный origin. Нужен mays1r/azure-dots'; exit 1;; esac
-if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
-    git -c 'credential.helper=!gh auth git-credential' fetch origin main
-else
-    git fetch origin main
+if [[ ! -e .git ]]; then
+    echo 'Эта копия установлена из архива. Получи новый архив, выйди в другой рабочий стол и переименуй старую папку. Распакуй обновление по прежнему пути и запусти «Установить LumenOS.sh». Профиль хранится отдельно.'
+    exit 1
 fi
-tip=$(git rev-parse --verify FETCH_HEAD^{commit})
-git merge-base --is-ancestor HEAD "$tip" || { echo "Обновление остановлено. Локальная история отличается от main."; exit 1; }
-# Stage only the incoming manifest and login files, leaving HEAD intact on refusal.
+url=$(git remote get-url origin)
+case "$url" in
+    https://github.com/mays1r/azure-dots|https://github.com/mays1r/azure-dots.git|git@github.com:mays1r/azure-dots.git)
+        channel=lumen ;;
+    https://github.com/mays1r/LumenOS|https://github.com/mays1r/LumenOS.git|git@github.com:mays1r/LumenOS.git)
+        channel=main ;;
+    *) echo 'Неизвестный источник обновлений. Проверь адрес origin.'; exit 1 ;;
+esac
+[[ $(git branch --show-current) == "$channel" ]] || { echo "Для этого репозитория нужна ветка $channel."; exit 1; }
+[[ -z $(git status --porcelain) ]] || { echo 'Есть локальные изменения. Сохрани их в Git.'; exit 1; }
+if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+    git -c 'credential.helper=!gh auth git-credential' fetch origin "refs/heads/$channel"
+else
+    git fetch origin "refs/heads/$channel"
+fi
+tip=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+git merge-base --is-ancestor HEAD "$tip" || { echo "Локальная история отличается от $channel."; exit 1; }
+# Resolve the incoming package and login files before changing the checkout.
 stage=$(mktemp -d)
-trap 'rm -f -- "$stage"/{azure-dots-session,azure-dots.desktop,packages.txt}; rmdir "$stage"' EXIT
-for file in packages.txt azure-dots-session azure-dots.desktop; do
+trap 'rm -f -- "$stage"/{lumenos-session,lumenos.desktop,packages.txt}; rmdir "$stage"' EXIT
+for file in packages.txt lumenos-session lumenos.desktop; do
     git show "$tip:session/$file" > "$stage/$file"
 done
 ./setup "$stage"

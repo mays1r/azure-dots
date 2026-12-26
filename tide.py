@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "sddm"
 FILES = ("night.png", "Glyph.qml", "Main.qml", "metadata.desktop")
 THEMES = Path("/usr/share/sddm/themes")
-TARGET = THEMES / "azure-tide"
-DROP = Path("/etc/sddm.conf.d/zz-azure-tide.conf")
+TARGET = THEMES / "lumen-tide"
+DROP = Path("/etc/sddm.conf.d/zz-lumen-tide.conf")
 MAIN = Path("/etc/sddm.conf")
 VENDOR = Path("/usr/lib/sddm/sddm.conf.d")
-CONFIG = SOURCE / "azure-tide.conf"
+CONFIG = SOURCE / "lumen-tide.conf"
 
 
 def same(a, b):
@@ -28,14 +28,14 @@ def enabled():
 
 def check_conflicts():
     if DROP.is_symlink() or (DROP.exists() and not enabled()):
-        raise RuntimeError(f"Файл {DROP} уже занят. Azure не будет его заменять.")
+        raise RuntimeError(f"Файл {DROP} уже занят. LumenOS не будет его заменять.")
     if TARGET.is_symlink() or (TARGET.exists() and not TARGET.is_dir()):
         raise RuntimeError(f"Проверь путь {TARGET}")
     if TARGET.exists() and any(TARGET.iterdir()):
         marker = TARGET / "metadata.desktop"
         if (
             not marker.is_file()
-            or "Theme-Id=azure-tide" not in marker.read_text().splitlines()
+            or "Theme-Id=lumen-tide" not in marker.read_text().splitlines()
         ):
             raise RuntimeError(f"Каталог {TARGET} уже занят.")
     for name in FILES:
@@ -75,7 +75,20 @@ def preview():
     return [exe, "--test-mode", "--theme", str(SOURCE)]
 
 
+def polkit():
+    return (
+        not sys.stdin.isatty()
+        and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+        and shutil.which("pkexec")
+    )
+
+
 def privileged(*args):
+    if polkit():
+        subprocess.run(
+            ["pkexec", "--disable-internal-agent", *map(str, args)], check=True
+        )
+        return
     auth = next((x for x in ("sudo", "doas", "run0") if shutil.which(x)), None)
     if not auth:
         raise RuntimeError("Для изменения темы нужен sudo, doas или run0.")
@@ -100,7 +113,7 @@ def change(action):
         if enabled() and all(same(SOURCE / f, TARGET / f) for f in FILES):
             return
         preview()  # Require the Qt 6 greeter before changing the active theme.
-    if not sys.stdin.isatty():
+    if not sys.stdin.isatty() and not polkit():
         if "--in-terminal" in sys.argv:
             raise RuntimeError("Нет интерактивного терминала.")
         subprocess.run(
@@ -109,7 +122,7 @@ def change(action):
                 "--config",
                 "NONE",
                 "--title",
-                "Azure Tide",
+                "Lumen Tide",
                 str(ROOT / "theme"),
                 action,
                 "--in-terminal",
@@ -123,7 +136,7 @@ def change(action):
         return
     if action == "disable":
         privileged("/usr/bin/unlink", DROP)
-        print("Настройки Azure Tide отключены. SDDM использует прежнее оформление.")
+        print("Настройки Lumen Tide отключены. SDDM использует прежнее оформление.")
         return
     # Activate only after every file has been copied out of the user's home.
     privileged("/usr/bin/install", "-Dm644", "-t", TARGET, *(SOURCE / f for f in FILES))
@@ -132,7 +145,7 @@ def change(action):
     if not enabled():
         privileged("/usr/bin/install", "-DTm644", CONFIG, DROP)
     print(
-        "Azure Tide готова. Тема видна всем пользователям при следующем запуске SDDM."
+        "Lumen Tide готова. Тема видна всем пользователям при следующем запуске SDDM."
     )
 
 

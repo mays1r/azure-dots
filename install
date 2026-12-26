@@ -1,20 +1,77 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
+(( EUID != 0 )) || { echo 'Запускай установщик от своего пользователя, без sudo.' >&2; exit 1; }
 case "${1:-}" in
   ""|--theme) mode=install ;;
   --activate) mode=activate ;;
-  *) echo 'Использование: ./install [--theme | --activate]'; exit 1 ;;
+  --check) exec ./setup --check ;;
+  --services) mode=services ;;
+  --revert) mode=revert ;;
+  *) echo 'Использование: ./install [--check | --services | --revert | --theme | --activate]'; exit 1 ;;
 esac
+source session/ui.sh
+if [[ ! -t 0 ]] && { [[ -z $dialog ]] || ! command -v pkexec >/dev/null; }; then
+    [[ ${LUMEN_TERMINAL:-0} != 1 ]] || { echo 'Терминал не предоставил интерактивный ввод.'; exit 1; }
+    export LUMEN_TERMINAL=1
+    launch_terminal "$PWD/install" "$@"
+    exit 0
+fi
+
+finish() {
+    local result=$?
+    trap - EXIT
+    if [[ -n $dialog && ${LUMEN_WIZARD:-0} != 1 ]]; then
+        local kind=info text
+        if (( result )); then
+            kind=error
+            text='Установка не завершена.'
+        else
+            text='Готово.'
+        fi
+        text+=$'\n\n'"$(tail -n 8 "$log" | cut -c 1-160)"
+        text+=$'\n\nЖурнал\n'"$log"
+        message "$kind" "$text" || true
+    elif [[ ${LUMEN_TERMINAL:-0} == 1 ]]; then
+        read -r -p 'Enter — закрыть' || true
+    fi
+    exit "$result"
+}
+if [[ -n $dialog && ${LUMEN_WIZARD:-0} != 1 ]]; then
+    case $mode in
+        install|activate)
+            message question "Установить рабочий стол LumenOS для CachyOS + niri?
+
+Оставь эту папку на месте — из неё запускается сеанс.
+$PWD
+
+Пакеты устанавливаются через pacman. Другие рабочие столы останутся доступны." || exit 0 ;;
+        revert) message question 'Вернуть предыдущую копию LumenOS для этого аккаунта?' || exit 0 ;;
+    esac
+    log_dir=${XDG_STATE_HOME:-"$HOME/.local/state"}/lumenos
+    mkdir -p "$log_dir"
+    log=$(mktemp "$log_dir/install.XXXXXXXX")
+    exec >"$log" 2>&1
+fi
+trap finish EXIT
+if [[ $mode == revert ]]; then
+    /usr/bin/python3 -I session/selection.py revert
+    exit 0
+fi
+if [[ $mode == services ]]; then
+    ./session/services.sh
+    exit 0
+fi
 ./setup
-python3 -c 'from PyQt6 import QtWidgets, QtSvg'
-fuzzel --check-config --config "$PWD/fuzzel.ini"
-./azure "$mode"
-./azure paths
+/usr/bin/python3 -I -c 'from PyQt6 import QtWidgets, QtSvg; import gi; gi.require_version("GtkLayerShell","0.1")'
+/usr/bin/python3 -I session/selection.py "$mode"
 if [[ ${1:-} == --theme ]]; then
     ./theme enable
 fi
-echo 'Готово. Выйди из сеанса и выбери Azure в SDDM.'
+if ! ./session/services.sh; then
+    echo 'Некоторые службы не запустились. Проверь их через ./install --services.'
+fi
+echo 'Выйди из сеанса и выбери LumenOS в меню входа.'
 if [[ $mode == activate ]]; then
     echo "Также изменён обычный сеанс niri. Откат: $PWD/azure restore"
 fi

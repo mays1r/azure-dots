@@ -196,7 +196,7 @@ Rectangle {
         x: root.inset; y: root.inset
         spacing: 11
         Glyph { symbol: "logo"; ink: root.ice; width: 32; height: 32 }
-        Caption { text:"Azure"; font.pixelSize: 23; font.weight:Font.DemiBold; height:32 }
+        Caption { text:"LumenOS"; font.pixelSize: 23; font.weight:Font.DemiBold; height:32 }
     }
     Button {
         id: lang; objectName: "lang"

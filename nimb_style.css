@@ -1,0 +1,68 @@
+#nimb { background: transparent; }
+#pill {
+  color: #edf3ff;
+  background-color: rgba(13, 18, 32, 0.92);
+  background-image: linear-gradient(155deg, alpha(@ACCENT@, 0.07), transparent 75%);
+  border: 1px solid alpha(@ACCENT@, 0.38);
+  border-radius: 21px;
+  padding: 2px 7px;
+}
+#pill label {
+  font: 500 13px Inter, sans-serif;
+  color: #edf3ff;
+}
+#pill button {
+  min-width: 23px;
+  min-height: 31px;
+  padding: 1px 7px;
+  margin: 0;
+  border: none;
+  border-radius: 12px;
+  box-shadow: none;
+  text-shadow: none;
+  background: transparent;
+  transition: background-color 145ms ease;
+}
+#pill button:hover { background-color: alpha(@ACCENT@, 0.12); }
+#pill button:active { background-color: alpha(@ACCENT@, 0.21); }
+#pill button:disabled { opacity: 0.47; }
+#pill #head, #pill #compact { border-radius: 18px; }
+#pill #head { min-height: 34px; padding: 0 9px; }
+#pill #compact { min-height: 27px; padding: 0 4px; }
+#pill #mark, #pill #icon label {
+  color: @ACCENT@;
+  font: 18px "JetBrainsMono Nerd Font";
+}
+#pill #clock, #pill #value {
+  font: 600 13px "JetBrainsMono Nerd Font";
+  color: @ACCENT@;
+}
+#pill #clock { padding-left: 10px; border-left: 1px solid alpha(@ACCENT@, 0.25); }
+#pill #body { padding: 6px 4px; }
+#pill #tabs {
+  background: rgba(2, 7, 18, 0.32);
+  padding: 3px;
+  border-radius: 13px;
+}
+#pill #tabs button { padding: 0 3px; min-height: 28px; border-radius: 10px; }
+#pill #tabs label, #pill #hint, #pill #weekday { font-size: 12px; color: #b5c3dd; }
+#pill #tabs #active, #pill #card #active { background: alpha(@ACCENT@, 0.18); }
+#pill #active label { color: @ACCENT@; font-weight: 600; }
+#pill #card { border-radius: 15px; padding: 14px; background: alpha(@ACCENT@, 0.067); }
+#pill #card button { background: alpha(@ACCENT@, 0.065); }
+#pill #card button:hover { background: alpha(@ACCENT@, 0.16); }
+#pill #track { font: 600 15px Inter, sans-serif; }
+#pill #remaining { font: 600 35px "JetBrainsMono Nerd Font"; letter-spacing: 1px; }
+#pill #card #primary { background: @ACCENT@; }
+#pill #card #primary:hover { background: shade(@ACCENT@, 1.1); }
+#pill #card #primary label, #pill #today { font-weight: 600; color: #101522; }
+#pill #date, #pill #today, #pill #weekday { padding: 4px 2px; }
+#pill #today { background: @ACCENT@; border-radius: 10px; }
+#pill progressbar trough, #pill progressbar progress {
+  min-height: 5px;
+  border-radius: 3px;
+  border: none;
+  background: alpha(@ACCENT@, 0.14);
+}
+#pill progressbar progress { background: @ACCENT@; }
+#pill #meter trough { min-width: 68px; }

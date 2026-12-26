@@ -47,7 +47,7 @@ class TestAzure(unittest.TestCase):
                 bar = json.loads((e.HOME / "waybar.json").read_text())
                 self.assertEqual(edge, bar["position"])
                 self.assertIn("width" if edge in ("left", "right") else "height", bar)
-                self.assertEqual(p, e.read())
+                self.assertEqual(e.resolve(p), e.read())
 
     def test_reject_before_write(self):
         e.apply(e.DEFAULT, install=True)
@@ -115,11 +115,14 @@ class TestAzure(unittest.TestCase):
     def test_nimb(self):
         for edge in e.EDGES:
             e.apply(e.DEFAULT | {"edge": edge, "nimb": True}, isolated=True)
-            self.assertEqual(e.read()["nimb"], edge == "bottom")
-            self.assertEqual(
-                json.loads((e.HOME / "profile.json").read_text())["nimb"],
-                edge == "bottom",
-            )
+            self.assertTrue(e.read()["nimb"])
+            expected = "bottom" if edge == "top" else "top"
+            self.assertEqual(e.read()["nimb_edge"], expected)
+            for nimb_side in ("top", "bottom"):
+                e.apply(e.read() | {"nimb_side": nimb_side})
+                self.assertEqual(e.read()["nimb_edge"], nimb_side)
+            e.apply(e.read() | {"nimb": False})
+            self.assertFalse(e.read()["nimb"])
 
     def test_input(self):
         p = e.DEFAULT | {

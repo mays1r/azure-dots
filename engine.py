@@ -1,4 +1,4 @@
-"""Render Azure files in a staging directory and validate before activation."""
+"""Render LumenOS files in a staging directory and validate before activation."""
 
 import fcntl
 import hashlib
@@ -13,9 +13,11 @@ import tempfile
 import time
 from pathlib import Path
 
+import design
+
 ROOT = Path(__file__).resolve().parent
 CONF = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
-BASE = CONF / "azure-dots"
+BASE = CONF / "lumenos"
 
 
 # The first release stored its active profile directly under BASE.
@@ -36,8 +38,8 @@ def instance_dir(root, base):
 
 HOME = instance_dir(ROOT, BASE)
 NIRI = CONF / "niri/config.kdl"
-DATA = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "azure-dots"
-ENTRY = f"// Managed by Azure\ninclude {json.dumps(str(HOME / 'desktop.kdl'), ensure_ascii=False)}\n"
+DATA = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "lumenos"
+ENTRY = f"// Managed by LumenOS\ninclude {json.dumps(str(HOME / 'desktop.kdl'), ensure_ascii=False)}\n"
 EDGES = ("top", "bottom", "left", "right")
 INTEL = json.loads((ROOT / "profiles/intel.json").read_text())
 DEFAULT = json.loads((ROOT / "profiles/default.json").read_text())
@@ -52,7 +54,10 @@ def resolve(settings):
     p["intel"] = bool(cards) and (
         mode == "intel" or (mode == "auto" and "intel" in cpu.lower())
     )
-    p["nimb"] = p["edge"] == "bottom" and bool(p["nimb"])
+    design.validate(p)
+    p["nimb_edge"] = p["nimb_side"]
+    if p["nimb_edge"] == "auto":
+        p["nimb_edge"] = "bottom" if p["edge"] == "top" else "top"
     return p
 
 
@@ -95,19 +100,14 @@ def hardware():
 
 
 def kdl(p):
-    intel = p["intel"]
-    passes = INTEL["blur_passes"] if intel else 3
-    shadow = "on" if not intel or INTEL["shadow"] else "off"
+    passes = p["blur_passes"]
+    shadow = "on" if p["shadow"] else "off"
     blur = "true" if p["blur"] else "false"
     root = json.dumps(str(ROOT), ensure_ascii=False)[1:-1]
     content = (ROOT / "desktop.kdl").read_text().replace("@ROOT@", root)
     content = content.replace("@GAPS@", str(p["gaps"])).replace("@SHADOW@", shadow)
     content = content.replace("@RADIUS@", str(p["radius"]))
-    animation = (
-        "off"
-        if not p["animations"]
-        else "slowdown " + str(INTEL["animation_slowdown"] if intel else 1.0)
-    )
+    content = content.replace("@ACCENT@", p["accent"])
     if not re.fullmatch(r"[a-z]{2,3}(,[a-z]{2,3}){0,3}", p["layout"]):
         raise ValueError("Проверь имена раскладок")
     content += f'''
@@ -127,6 +127,9 @@ input {{
         {"dwt" if p["dwt"] else ""}
         {"natural-scroll" if p["natural"] else ""}
         accel-speed {p["pad_speed"]}
+        scroll-factor {p["pad_scroll"]}
+        {"drag-lock" if p["drag_lock"] else ""}
+        {"disabled-on-external-mouse" if p["pad_external"] else ""}
     }}
     mouse {{
         accel-speed {p["speed"]}
@@ -142,20 +145,17 @@ cursor {{
     xcursor-size {p["size"]}
     {"hide-when-typing" if p["hide"] else ""}
 }}
-animations {{ {animation}; }}
+{design.animations(p)}
 blur {{
     passes {passes}
     offset 3.0
     noise 0.015
 }}
 window-rule {{
-    match app-id="^(azure-settings|kitty)$"
+    match app-id="^(azure-settings|lumen-welcome|kitty)$"
     background-effect {{ blur {blur}; }}
 }}
-layer-rule {{
-    match namespace="^(waybar|launcher|notifications|fuzzel)$"
-    background-effect {{ blur {blur}; }}
-}}
+{design.rules(p)}
 '''
     for name, settings in p["outputs"].items():
         mode, scale = settings
@@ -166,38 +166,70 @@ layer-rule {{
 def waybar(p):
     side = p["edge"] in ("left", "right")
     azure = shlex.quote(str(ROOT / "azure"))
+    margin = 9 if p["bar_float"] else 0
+    left = ["custom/search"]
+    if p["show_pins"] and not side:
+        left.extend(["custom/files", "custom/browser", "custom/terminal"])
+    left.append("niri/workspaces")
+    right = ["niri/language", "network", "wireplumber", "battery", "custom/quick"]
+    if p["show_load"] and not side:
+        right[:0] = ["cpu", "memory"]
+    if p["show_tray"]:
+        right.insert(0, "tray")
+    if p["show_clock"]:
+        right.append("clock")
     return {
+        "margin": str(margin),
+        "spacing": 1,
         "layer": "top",
         "position": p["edge"],
         "exclusive": True,
         "width" if side else "height": p["thickness"],
-        "modules-left": ["custom/search", "niri/workspaces"],
+        "modules-left": left,
         "modules-center": [] if side or not p["show_title"] else ["niri/window"],
-        "modules-right": [
-            "tray",
-            "niri/language",
-            "network",
-            "wireplumber",
-            "battery",
-            "custom/settings",
-            "clock",
-        ],
+        "modules-right": right,
+        "custom/files": {
+            "format": "󰉋",
+            "on-click": "thunar",
+            "tooltip-format": "Файлы  ·  Win + E",
+        },
+        "custom/terminal": {
+            "format": "",
+            "on-click": azure + " terminal",
+            "tooltip-format": "Терминал  ·  Win + T",
+        },
+        "custom/browser": {
+            "format": "󰖟",
+            "on-click": azure + " browser",
+            "tooltip-format": "Браузер  ·  Win + B",
+        },
+        "cpu": {
+            "format": "  {usage}%",
+            "interval": 8 if p["intel"] else 4,
+            "on-click": azure + " settings chip",
+        },
+        "memory": {
+            "format": "  {percentage}%",
+            "interval": 20 if p["intel"] else 10,
+            "on-click": azure + " settings chip",
+        },
         "custom/search": {
             "format": "󰣇",
-            "on-click": azure + " search",
+            "on-click": azure + " menu",
+            "on-click-right": azure + " search",
             "tooltip-format": "Приложения  ·  Win + Пробел",
         },
         "niri/workspaces": {
             "format": "{index}",
             "workspace-taskbar": {
-                "enable": True,
-                "icon-size": 16,
+                "enable": p["show_tasks"],
+                "icon-size": 19,
                 "orientation": "vertical" if side else "horizontal",
             },
         },
         "niri/window": {
             "format": "{title}",
-            "max-length": 35,
+            "max-length": 20,
             "on-click": "niri msg action toggle-overview",
         },
         "niri/language": {
@@ -206,18 +238,20 @@ def waybar(p):
         },
         "tray": {"icon-size": 15, "spacing": 7},
         "clock": {
-            "format": ("{:%H\n%M}" if side else "{:%d %b   %H:%M}")
+            "format": ("{:%H\n%M}" if side else "{:%H:%M}")
             if p["clock24"]
-            else ("{:%I\n%M\n%p}" if side else "{:%d %b   %I:%M %p}"),
+            else ("{:%I\n%M\n%p}" if side else "{:%I:%M %p}"),
             "tooltip-format": "<tt>{calendar}</tt>",
-            "on-click": azure + " windows",
+            "on-click": azure + (" nimb" if p["nimb"] else " windows"),
+            "on-click-right": azure + " windows",
         },
         "network": {
             "format-wifi": "",
             "format-ethernet": "󰈀",
             "format-disconnected": "󰤭",
             "tooltip-format": "{ifname}  {ipaddr}",
-            "on-click": "kitty -e nmtui",
+            "on-click": azure + " wifi",
+            "on-click-right": "nm-connection-editor",
             "interval": INTEL["network_interval"] if p["intel"] else 5,
         },
         "wireplumber": {
@@ -229,15 +263,17 @@ def waybar(p):
             "on-click-right": "pavucontrol",
         },
         "battery": {
+            "on-click": azure + " quick",
             "format": "{icon}" if side else "{icon}  {capacity}%",
             "format-icons": ["", "", "", "", ""],
             "states": {"critical": 15},
             "interval": INTEL["battery_interval"] if p["intel"] else 30,
         },
-        "custom/settings": {
-            "format": "",
-            "on-click": azure,
-            "tooltip-format": "Настройки  ·  Win + I",
+        "custom/quick": {
+            "format": "󰒓",
+            "on-click": azure + " quick",
+            "on-click-right": azure,
+            "tooltip-format": "Быстрые настройки  ·  Win + A\nПравая кнопка  ·  Все настройки",
         },
     }
 
@@ -257,11 +293,14 @@ def render(p, directory):
     for token, value in [
         ("ALPHA", str(p["alpha"] / 100)),
         ("LINE", line),
+        ("ACCENT", p["accent"]),
+        ("ROUND", "16px" if p["bar_float"] else "0px"),
         ("PAD", "6px 0" if side else "0 8px"),
         ("SMALL", "4px 0" if side else "0 6px"),
     ]:
         style = style.replace("@" + token + "@", value)
     for name, content in [
+        *design.templates(p),
         ("profile.json", json.dumps(p, ensure_ascii=False, indent=2)),
         ("waybar.json", json.dumps(waybar(p), ensure_ascii=False, indent=2)),
         ("waybar.css", style),
@@ -269,6 +308,8 @@ def render(p, directory):
     ]:
         (directory / name).write_text(content)
     run("niri", "validate", "-c", str(directory / "desktop.kdl"))
+    if shutil.which("fuzzel"):
+        run("fuzzel", "--check-config", "--config", str(directory / "fuzzel.ini"))
 
 
 def atomic(file, content):
@@ -297,7 +338,7 @@ def apply(p, install=False, isolated=False):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not (install or isolated or installed()):
             raise RuntimeError(
-                "Azure не подключён. Запусти ./install из каталога проекта."
+                "LumenOS не подключён. Запусти ./install из каталога проекта."
             )
         stage = Path(tmp)
         render(p, stage)
@@ -305,19 +346,23 @@ def apply(p, install=False, isolated=False):
             install
             and not active()
             and NIRI.is_file()
-            and NIRI.read_text().startswith("// Managed by Azure")
+            and NIRI.read_text().startswith("// Managed by LumenOS")
         ):
             raise RuntimeError(
-                "В niri уже подключён другой Azure. Используй ./install или сначала выполни restore в прежней копии."
+                "В niri уже подключён другой LumenOS. Используй ./install или сначала выполни restore в прежней копии."
             )
         if install:
             desktop_entry()
         if isolated:
             desktop_entry(HOME / "share/applications/azure-settings.desktop")
+            desktop_entry(
+                HOME / "share/applications/lumen-terminal.desktop", terminal=True
+            )
+            private_entries()
         if install and not active():
             if NIRI.parent.is_symlink():
                 backup = NIRI.parent.with_name(
-                    "niri.before-azure." + str(time.time_ns())
+                    "niri.before-lumen." + str(time.time_ns())
                 )
                 backup.symlink_to(os.readlink(NIRI.parent))
                 atomic(HOME / "previous", str(backup))
@@ -327,7 +372,7 @@ def apply(p, install=False, isolated=False):
                 if not NIRI.is_file():
                     raise RuntimeError("Проверь путь " + str(NIRI))
                 backup = NIRI.with_name(
-                    "config.kdl.before-azure." + str(time.time_ns())
+                    "config.kdl.before-lumen." + str(time.time_ns())
                 )
                 if NIRI.is_symlink():
                     backup.symlink_to(os.readlink(NIRI))
@@ -337,17 +382,35 @@ def apply(p, install=False, isolated=False):
                 atomic(HOME / "previous", str(backup))
             else:
                 atomic(HOME / "previous", "")
-        for name in ("waybar.css", "waybar.json", "desktop.kdl", "profile.json"):
-            os.replace(stage / name, HOME / name)
+        changed = set()
+        # The profile is the commit signal for the widgets and session services.
+        for name in (
+            *[name for name, _ in design.templates(p)],
+            "waybar.css",
+            "waybar.json",
+            "desktop.kdl",
+            "profile.json",
+        ):
+            old, new = HOME / name, stage / name
+            if (
+                old.is_file()
+                and not old.is_symlink()
+                and old.read_bytes() == new.read_bytes()
+            ):
+                continue
+            os.replace(new, old)
+            changed.add(name)
         if install and not active():
             atomic(NIRI, ENTRY)
         if isolated:
             atomic(HOME / "owner", str(ROOT))
 
-    bar(reload=True)
     if os.environ.get("NIRI_SOCKET") and current_session():
+        bar(reload=bool({"waybar.css", "waybar.json"} & changed))
         nimb(p)
         wallpaper(p)
+        if "mako.conf" in changed and shutil.which("makoctl"):
+            sp.Popen(["makoctl", "reload"])
 
 
 def restore():
@@ -360,7 +423,7 @@ def restore():
         backup = Path(previous)
         if (
             backup.parent == CONF
-            and backup.name.startswith("niri.before-azure.")
+            and backup.name.startswith("niri.before-lumen.")
             and backup.is_symlink()
         ):
             # Preserve any files added since installation.
@@ -371,9 +434,9 @@ def restore():
             except Exception:
                 saved.rename(NIRI.parent)
                 raise
-            print("Каталог Azure сохранён:", saved)
+            print("Каталог LumenOS сохранён:", saved)
         elif backup.parent != NIRI.parent or not backup.name.startswith(
-            "config.kdl.before-azure."
+            "config.kdl.before-lumen."
         ):
             raise RuntimeError("Проверь резервную копию")
         elif backup.is_symlink():
@@ -396,14 +459,17 @@ def current_session():
 
 
 def nimb(p):
-    if p["nimb"] and p["edge"] == "bottom":
+    if p["nimb"]:
+        with (HOME / "nimb.lock").open("a") as guard:
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
         sp.Popen(["/usr/bin/python3", str(ROOT / "nimb.py"), str(HOME)])
 
 
 def wallpaper(p):
-    pic = Path(p["wallpaper"]) if p["wallpaper"] else ROOT / "assets/coast.png"
-    if not pic.is_file():
-        pic = ROOT / "assets/coast.png"
+    pic = design.wallpaper(p)
     state = HOME / "wallpaper.json"
     if state.is_file():
         pid, old = json.loads(state.read_text())
@@ -438,30 +504,70 @@ def bar(reload=False, stop=False):
                 return
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             pass
-    if not (reload or stop):
+    if not stop:
         proc = sp.Popen(["waybar", "-c", cfg, "-s", str(HOME / "waybar.css")])
         atomic(pidfile, str(proc.pid))
 
 
-def desktop_entry(target=None):
+def desktop_entry(target=None, terminal=False):
     target = target or DATA.parent / "applications/azure-settings.desktop"
     command = str(ROOT / "azure").replace("%", "%%")
     if any(c in command for c in ('"', "\\", "$", "`", "\n")):
         raise ValueError("Выбери путь без спецсимволов")
-    if target.exists() and "StartupWMClass=azure-settings" not in target.read_text():
+    if target.exists() and (
+        "StartupWMClass=azure-settings" not in target.read_text()
+        and "X-Lumen-Terminal=true" not in target.read_text()
+    ):
         raise RuntimeError("Имя ярлыка уже занято: " + str(target))
+    if terminal:
+        atomic(
+            target,
+            f"""[Desktop Entry]
+Type=Application
+Name=Lumen Terminal
+Name[ru]=Терминал Lumen
+Exec="{command}" terminal
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;
+X-Lumen-Terminal=true
+""",
+        )
+        return
     atomic(
         target,
         f'''[Desktop Entry]
 Type=Application
-Name=Azure Settings
-Name[ru]=Настройки Azure
+Name=LumenOS Settings
+Name[ru]=Настройки LumenOS
 Exec="{command}"
-Icon={ROOT}/assets/azure.svg
+Icon=preferences-system
 StartupWMClass=azure-settings
 Categories=Settings;
 ''',
     )
+
+
+def private_entries():
+    # niri emits app IDs, which Waybar resolves to XDG desktop entries.
+    target = HOME / "share/applications"
+    command = str(ROOT / "azure").replace("%", "%%")
+    for app_id, name, icon, action in (
+        ("lumen-start", "Пуск", "start-here", "menu"),
+        ("azure-quick", "Быстрые настройки", "preferences-system", "quick"),
+        ("lumen-note-editor", "Заметка", "accessories-text-editor", "settings halo"),
+    ):
+        atomic(
+            target / (app_id + ".desktop"),
+            f"""[Desktop Entry]
+Type=Application
+Name={name}
+NoDisplay=true
+Exec="{command}" {action}
+Icon={icon}
+StartupWMClass={app_id}
+Categories=System;
+""",
+        )
 
 
 def intel_status():
@@ -492,7 +598,7 @@ def intel_status():
 
 def session_link():
     # SDDM can start before the user's custom XDG variables have been loaded.
-    return Path.home() / ".local/share/azure-dots/sddm-start"
+    return Path.home() / ".local/share/lumenos/sddm-start"
 
 
 def select_session(explicit=False):
@@ -509,3 +615,16 @@ def select_session(explicit=False):
         candidate = Path(temp) / "start"
         candidate.symlink_to(target)
         os.replace(candidate, link)
+
+
+def media_driver(p):
+    """Let libva choose on hybrid systems, old Intel platforms or unknown models."""
+    cpu, cards = hardware()
+    all_cards = [
+        path
+        for path in Path("/sys/class/drm").glob("card[0-9]*")
+        if re.fullmatch(r"card[0-9]+", path.name) and (path / "device/vendor").exists()
+    ]
+    if p["intel"] and "i3-1215U" in cpu and len(cards) == len(all_cards) == 1:
+        return INTEL["video_driver"]
+    return ""

@@ -1,0 +1,14 @@
+#!/bin/sh
+# SDDM runs this as the authenticated user, never as the installer.
+set -eu
+[ "$(id -u)" != 0 ] || exit 1
+target="$HOME/.local/share/lumenos/sddm-start"
+if [ ! -e "$target" ] && [ ! -L "$target" ] && [ -x /usr/share/lumenos/first-login ] && [ ! -e "$HOME/.local/share/lumenos/registered" ]; then
+    /usr/share/lumenos/first-login || echo "Проверь ~/.local/share/lumenos/first-login.log" >&2
+fi
+if [ ! -x "$target" ]; then
+    # The menu is shared. Never run another account's copy of LumenOS.
+    exec /usr/bin/niri-session
+fi
+export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland
+exec "$target" --sddm

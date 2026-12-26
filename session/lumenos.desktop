@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=LumenOS
+Comment=LumenOS desktop on niri
+Comment[ru]=Рабочий стол LumenOS на базе niri
+Type=Application
+Exec=/usr/local/bin/lumenos-session
+TryExec=/usr/local/bin/lumenos-session

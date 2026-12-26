@@ -10,11 +10,15 @@ from PyQt6 import QtGui as G
 from PyQt6 import QtSvg
 from PyQt6 import QtWidgets as W
 
+import design
 import engine as e
 import tide
 
 Qt = C.Qt
 ICONS = {
+    "halo": "M2 12a10 6 0 1 0 20 0a10 6 0 1 0 -20 0 M8 12h8",
+    "term": "M3 4h18v16H3z M7 9l3 3-3 3 M13 15h4",
+    "privacy": "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2",
     "home": "M3 11L12 3l9 8v10h-6v-7H9v7H3z",
     "style": "M3 4h18v16H3z M3 17l6-7 4 4 3-3 5 6 M16 7h1",
     "pad": "M3 4h18v16H3z M3 15h18 M12 15v5",
@@ -68,7 +72,9 @@ def row(layout, title, control, note=""):
     info, content = box(gap=3)
     content.addWidget(label(title, "field"))
     if note:
-        content.addWidget(label(note, "hint"))
+        sub = label(note, "hint")
+        sub.setWordWrap(True)
+        content.addWidget(sub)
     line.addWidget(info, 1)
     control.setAccessibleName(title)
     line.addWidget(control)
@@ -115,7 +121,13 @@ class Switch(W.QAbstractButton):
         p.setPen(G.QColor("#9bdcff") if self.hasFocus() else Qt.PenStyle.NoPen)
         p.setBrush(
             G.QColor(
-                ("#88d4ff" if self.isChecked() else "#475f7e") if active else "#29394d"
+                (
+                    W.QApplication.instance().property("accent")
+                    if self.isChecked()
+                    else "#475f7e"
+                )
+                if active
+                else "#29394d"
             )
         )
         p.drawRoundedRect(C.QRectF(1, 1, 48, 26), 13, 13)
@@ -132,10 +144,101 @@ def toggle(value):
     return Switch(value)
 
 
+class Swatch(W.QAbstractButton):
+    def __init__(self, col, name):
+        super().__init__()
+        self.col = col
+        self.setToolTip(name)
+        self.setAccessibleName(name)
+        self.setCheckable(True)
+        self.setFixedSize(32, 32)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        p = G.QPainter(self)
+        p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        if self.isChecked() or self.underMouse() or self.hasFocus():
+            p.setPen(G.QPen(G.QColor(self.col), 2 if self.isChecked() else 1))
+            p.drawEllipse(C.QPoint(16, 16), 15, 15)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(G.QColor(self.col))
+        p.drawEllipse(C.QPoint(16, 16), 11, 11)
+        if self.isChecked():
+            p.setPen(G.QPen(G.QColor("#151a2b"), 2))
+            p.drawLine(11, 16, 15, 19)
+            p.drawLine(15, 19, 21, 12)
+
+
+class ThemeTile(W.QAbstractButton):
+    """A cropped thumbnail and a legible caption at every width."""
+
+    def __init__(self, key, callback):
+        name, path, self.accent = design.THEMES[key]
+        super().__init__()
+        self.setText(name)
+        self.photo = G.QPixmap(str(e.ROOT / path))
+        self.setCheckable(True)
+        self.setFixedHeight(112)
+        self.setSizePolicy(W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Fixed)
+        self.clicked.connect(lambda: callback(key))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(name)
+        self.setAccessibleName(name)
+
+    def paintEvent(self, event):
+        p = G.QPainter(self)
+        p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform)
+        bounds = C.QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        path = G.QPainterPath()
+        path.addRoundedRect(bounds, 13, 13)
+        p.setClipPath(path)
+        image = self.photo.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        p.drawPixmap(
+            (self.width() - image.width()) // 2,
+            (self.height() - image.height()) // 2,
+            image,
+        )
+        shade = G.QLinearGradient(0, 0, 0, self.height())
+        shade.setColorAt(0.33, G.QColor(10, 17, 32, 0))
+        shade.setColorAt(1, G.QColor(7, 13, 26, 229))
+        p.fillRect(self.rect(), shade)
+        p.setClipping(False)
+        if self.isChecked() or self.underMouse() or self.hasFocus():
+            p.setPen(
+                G.QPen(G.QColor(self.accent if self.isChecked() else "#e0e9ff"), 2)
+            )
+            p.drawPath(path)
+        p.setPen(G.QColor("white"))
+        font = G.QFont("Inter")
+        font.setPixelSize(13)
+        font.setWeight(G.QFont.Weight.DemiBold)
+        p.setFont(font)
+        p.drawText(
+            12,
+            self.height() - 13,
+            p.fontMetrics().elidedText(
+                self.text(), Qt.TextElideMode.ElideRight, self.width() - 24
+            ),
+        )
+        if self.isChecked():
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(G.QColor(self.accent))
+            x = self.width() - 21
+            p.drawEllipse(C.QPoint(x, 20), 10, 10)
+            p.setPen(G.QPen(G.QColor("#101522"), 2))
+            p.drawLine(x - 4, 20, x - 1, 23)
+            p.drawLine(x - 1, 23, x + 5, 17)
+
+
 class Banner(W.QFrame):
     def __init__(self):
         super().__init__()
-        self.background = G.QPixmap(str(e.ROOT / "assets/coast.png"))
+        self.background = G.QPixmap(str(design.wallpaper(e.read())))
 
     def paintEvent(self, event):
         p = G.QPainter(self)
@@ -169,7 +272,7 @@ class Sample(W.QFrame):
     def set_photo(self, path):
         self.photo = G.QPixmap(path) if path else G.QPixmap()
         if self.photo.isNull():
-            self.photo = G.QPixmap(str(e.ROOT / "assets/coast.png"))
+            self.photo = G.QPixmap(str(design.wallpaper(self.host.profile)))
         self.update()
 
     def paintEvent(self, event):
@@ -195,20 +298,39 @@ class Sample(W.QFrame):
             (0, 0, size, h),
             (w - size, 0, size, h),
         ][edge]
-        p.fillRect(
-            x, y, bw, bh, G.QColor(9, 21, 43, round(self.host.alpha.value() * 2.55))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(G.QColor(16, 21, 34, round(self.host.alpha.value() * 2.55)))
+        inset = 4 if self.host.floating.isChecked() else 0
+        p.drawRoundedRect(
+            x + inset, y + inset, bw - inset * 2, bh - inset * 2, inset * 2, inset * 2
         )
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(G.QColor("#a1dfff"))
         for offset in (10, 21, 32):
             cx, cy = (offset, y + bh // 2) if edge < 2 else (x + bw // 2, offset)
             p.drawEllipse(C.QPoint(cx, cy), 3, 3)
-        if edge == 1 and self.host.nimb.isChecked():
+        if self.host.nimb.isChecked():
+            pos = self.host.nimb_side.currentData()
+            if pos == "auto":
+                pos = "bottom" if edge == 0 else "top"
+            p.save()
+            p.translate(
+                0,
+                (h - 30 if pos == "bottom" else 0)
+                + (
+                    size
+                    if pos == "top" and edge == 0
+                    else -size
+                    if pos == "bottom" and edge == 1
+                    else 0
+                ),
+            )
             p.setBrush(G.QColor("#07182b"))
             p.drawRoundedRect(w // 2 - 44, 6, 88, 18, 9, 9)
             p.setBrush(G.QColor("#8fdcff"))
             p.drawEllipse(C.QPoint(w // 2 - 32, 15), 3, 3)
             p.drawRoundedRect(w // 2 - 20, 14, 49, 2, 1, 1)
+            p.restore()
         p.setPen(G.QColor("#ffffff"))
         p.setFont(G.QFont("Inter", 8))
         p.drawText(
@@ -222,21 +344,27 @@ class Window(W.QWidget):
     def __init__(self):
         super().__init__()
         self.profile = e.read()
-        self.setWindowTitle("Azure · Настройки")
+        self.setWindowTitle("LumenOS · Настройки")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-        self.resize(950, 660)
+        area = W.QApplication.primaryScreen().geometry()
+        horizontal = self.profile["edge"] in ("top", "bottom")
+        width = area.width() - (30 if horizontal else self.profile["thickness"] + 52)
+        height = area.height() - (self.profile["thickness"] + 90 if horizontal else 85)
+        self.narrow = width < 865
+        self.resize(min(992, width), min(704, max(285, height)))
         frame, layout = box(True, "glass", 0, 0)
         root = W.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(frame)
         side, menu = box(False, "rail", 14, 7)
         side.setFixedWidth(226)
+        side.setVisible(not self.narrow)
         logo, brand = box(True, pad=6)
         shape = label("")
         shape.setPixmap(icon("logo", "#88d7ff").pixmap(29, 29))
         brand.addWidget(shape)
-        brand.addWidget(label("Azure", "brand"), 1)
+        brand.addWidget(label("LumenOS", "brand"), 1)
         menu.addWidget(logo)
         self.search = W.QLineEdit()
         self.search.setPlaceholderText("Поиск     Ctrl + F")
@@ -247,8 +375,24 @@ class Window(W.QWidget):
         self.group = W.QButtonGroup(self)
         self.sections = [
             ("home", "Главная", self.home, "профиль путь папка система аккаунт"),
-            ("panel", "Панель", self.panel, "нимб часы прозрачность размытие остров"),
-            ("style", "Оформление", self.appearance, "обои фон окна анимации зазор"),
+            (
+                "panel",
+                "Панель задач",
+                self.panel,
+                "часы прозрачность лоток задачи приложения",
+            ),
+            (
+                "halo",
+                "Нимб и виджеты",
+                self.halo,
+                "островки островок плеер фокус виджет заметка часы календарь дата",
+            ),
+            (
+                "style",
+                "Оформление",
+                self.appearance,
+                "обои фон окна анимации зазор цвет акцент blur размытие тема экран входа",
+            ),
             ("screen", "Экраны", self.screens, "монитор частота разрешение масштаб"),
             ("keys", "Клавиатура", self.keyboard, "язык раскладка повтор"),
             ("mouse", "Мышь и курсор", self.input_page, "указатель прокрутка скорость"),
@@ -260,7 +404,19 @@ class Window(W.QWidget):
                 "bluetooth wi-fi громкость микрофон",
             ),
             ("app", "Приложения", self.applications, "браузер по умолчанию"),
-            ("chip", "Конфиги", self.configs, "железо intel драйверы питание"),
+            ("term", "Терминал", self.terminal, "kitty fish консоль шрифт"),
+            (
+                "privacy",
+                "Блокировка",
+                self.privacy,
+                "буфер обмена история безопасность экран сон",
+            ),
+            (
+                "chip",
+                "Оборудование",
+                self.configs,
+                "железо intel драйверы питание производительность",
+            ),
             ("bind", "Сочетания", self.keys, "клавиши быстрые бинды"),
             ("update", "Обновления", self.updates, "github версия"),
         ]
@@ -294,15 +450,28 @@ class Window(W.QWidget):
         self.links.addStretch()
         self.search.textChanged.connect(self.filter_pages)
         self.search.returnPressed.connect(self.open_result)
-        G.QShortcut(G.QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
+        if not self.narrow:
+            G.QShortcut(G.QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         G.QShortcut(G.QKeySequence("Escape"), self, activated=self.escape)
-        menu.addWidget(label("   niri    /    Wayland", "hint"))
+        menu.addWidget(label("   CachyOS   /   niri", "hint"))
         layout.addWidget(side)
 
-        body, settings = box(pad=26, gap=16)
+        body, settings = box(
+            pad=14 if self.narrow else 26, gap=10 if self.narrow else 16
+        )
         layout.addWidget(body, 1)
         top, header = box(True)
-        header.addWidget(self.title, 1)
+        if self.narrow:
+            self.compact_nav = W.QComboBox()
+            for key, title, *_ in self.sections:
+                self.compact_nav.addItem(icon(key), title)
+            self.compact_nav.activated.connect(self.select)
+            header.addWidget(self.compact_nav, 1)
+            G.QShortcut(
+                G.QKeySequence("Ctrl+F"), self, activated=self.compact_nav.showPopup
+            )
+        else:
+            header.addWidget(self.title, 1)
         close = btn("", self.close, "close")
         close.setIcon(icon("close"))
         close.setToolTip("Закрыть")
@@ -322,10 +491,16 @@ class Window(W.QWidget):
         self.status_timer.start()
         self.select(0)
         self.group.button(0).setFocus()
+        self.apply_style()
+
+    def apply_style(self):
+        accent = self.profile["accent"]
+        W.QApplication.instance().setProperty("accent", accent)
         self.setStyleSheet(
             (e.ROOT / "style.qss")
             .read_text()
             .replace("@ASSETS@", str(e.ROOT / "assets"))
+            .replace("@ACCENT@", accent)
         )
 
     def mousePressEvent(self, event):
@@ -356,6 +531,8 @@ class Window(W.QWidget):
         self.group.button(index).setChecked(True)
         self.rail.ensureWidgetVisible(self.group.button(index))
         self.pages.setCurrentIndex(index)
+        if self.narrow:
+            self.compact_nav.setCurrentIndex(index)
         name, title, _, _ = self.sections[index]
         self.title.setText(title)
         self.save_btn.setVisible(name in self.controls)
@@ -365,13 +542,16 @@ class Window(W.QWidget):
             self.render_status()
         self.message.setText(
             {
-                "home": "Azure    /    niri · Wayland",
+                "home": "LumenOS    /    niri · Wayland",
                 "screen": "После теста есть 15 секунд на подтверждение",
                 "chip": "Автовыбор проверяет оборудование при входе",
                 "bind": "Win — клавиша Super",
-                "update": "Обновляются только файлы Azure",
-                "panel": "Нимб доступен только с нижней панелью",
-                "app": "Выбор для Win + B хранится в этой копии Azure",
+                "update": "Обновляются только файлы LumenOS",
+                "panel": "Нимб и часы на рабочем столе настраиваются отдельно",
+                "halo": "Правый щелчок по Нимбу открывает быстрые настройки",
+                "term": "Настройки действуют в новых окнах терминала",
+                "style": "Выбери обои и акцент, затем нажми «Применить»",
+                "app": "Выбор для Win + B хранится в этой копии LumenOS",
                 "sound": "Звук и подключения общие для пользователя",
             }.get(name, "Изменения применяются к этому разделу")
         )
@@ -408,8 +588,19 @@ class Window(W.QWidget):
         self.banner = hero
         stack = W.QVBoxLayout(hero)
         stack.setContentsMargins(22, 20, 22, 18)
-        stack.addWidget(label("РАБОЧЕЕ ПРОСТРАНСТВО", "eyebrow"))
-        stack.addWidget(label(os.getenv("USER") or Path.home().name, "user"))
+        stack.addWidget(label("L U M E N    /    01", "eyebrow"))
+        stack.addWidget(
+            label(
+                "Доброе утро"
+                if 5 <= C.QTime.currentTime().hour() < 12
+                else "Добрый день"
+                if 12 <= C.QTime.currentTime().hour() < 18
+                else "Добрый вечер"
+                if 18 <= C.QTime.currentTime().hour() <= 23
+                else "Доброй ночи",
+                "user",
+            )
+        )
         self.status_line = label("", "status")
         stack.addWidget(self.status_line)
         layout.addWidget(hero)
@@ -429,7 +620,7 @@ class Window(W.QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(9)
         for pos, key in enumerate(
-            ("panel", "style", "chip", "screen", "app", "update")
+            ("panel", "halo", "style", "screen", "sound", "chip")
         ):
             item = btn(
                 "  " + self.sections[self.ids[key]][1],
@@ -441,6 +632,23 @@ class Window(W.QWidget):
             grid.addWidget(item, pos // 3, pos % 3)
         layout.addWidget(holder)
         layout.addSpacing(7)
+        pair, buttons = box(True, gap=10)
+        for title, command in (
+            ("Быстрые настройки", "quick"),
+            ("Подключить Wi-Fi", "wifi"),
+            ("Меню приложений", "menu"),
+        ):
+            buttons.addWidget(
+                btn(
+                    title,
+                    lambda c=command: self.safe(
+                        lambda: subprocess.Popen([str(e.ROOT / "azure"), c])
+                    ),
+                )
+            )
+        layout.addWidget(pair)
+
+    def paths(self, layout):
         layout.addWidget(label("Расположение файлов", "subtitle"))
         for title, path in [("Исходники", e.ROOT), ("Профиль", e.HOME)]:
             item, line = box(True, "card", 10)
@@ -520,7 +728,7 @@ class Window(W.QWidget):
         p = self.profile
         profile = "Intel" if p["intel"] else "Стандартный"
         mode = (
-            "Azure в SDDM"
+            "LumenOS в SDDM"
             if e.session_link().resolve() == e.ROOT / "start"
             else "Отдельная копия"
         )
@@ -533,45 +741,131 @@ class Window(W.QWidget):
         self.edge = W.QComboBox()
         self.edge.addItems(["Сверху", "Снизу", "Слева", "Справа"])
         self.edge.setCurrentIndex(e.EDGES.index(p["edge"]))
-        self.thick = number(30, 64, p["thickness"], " px", 2)
+        self.thick = number(32, 64, p["thickness"], " px", 2)
         self.alpha = number(30, 100, p["alpha"], " %", 2)
-        self.nimb = toggle(p["nimb"])
         self.sample = sample = Sample(self)
         layout.addWidget(sample)
-
-        def change():
-            allowed = self.edge.currentIndex() == 1
-            self.nimb.setEnabled(allowed)
-            self.nimb.setToolTip("Нимб" if allowed else "Сначала перемести панель вниз")
-            if not allowed:
-                self.nimb.setChecked(False)
-            sample.update()
-
-        self.edge.currentIndexChanged.connect(change)
-        self.nimb.toggled.connect(sample.update)
-        change()
+        self.edge.currentIndexChanged.connect(sample.update)
         for spin in (self.thick, self.alpha):
             spin.valueChanged.connect(sample.update)
         row(layout, "Расположение", self.edge)
-        row(layout, "Нимб", self.nimb, "Часы, плеер, громкость и яркость вверху экрана")
-        row(layout, "Толщина", self.thick)
+        self.floating = self.switch(
+            layout, "Отступ от края", "bar_float", "Плавающая панель со скруглением"
+        )
+        self.floating.toggled.connect(sample.update)
+        row(layout, "Высота или ширина", self.thick)
         row(layout, "Непрозрачность", self.alpha)
-        self.switch(layout, "Размытие фона", "blur")
+        self.switch(layout, "Значки открытых окон", "show_tasks")
         self.switch(
             layout,
-            "Заголовок активного окна",
-            "show_title",
-            "Для горизонтальной панели",
+            "Закреплённые приложения",
+            "show_pins",
+            "Файлы, браузер и терминал на горизонтальной панели",
         )
-        self.switch(layout, "24-часовой формат", "clock24")
+        self.switch(
+            layout, "Заголовок окна", "show_title", "В центре горизонтальной панели"
+        )
+        self.switch(
+            layout,
+            "Загрузка процессора и памяти",
+            "show_load",
+            "На горизонтальной панели",
+        )
+        self.switch(layout, "Системный лоток", "show_tray")
+        self.switch(layout, "Часы на панели", "show_clock")
+        self.switch(
+            layout, "24-часовой формат", "clock24", "Для панели, Нимба и рабочего стола"
+        )
         self.register(
             edge=lambda: e.EDGES[self.edge.currentIndex()],
             thickness=self.thick.value,
             alpha=self.alpha.value,
-            nimb=self.nimb.isChecked,
+        )
+
+    def halo(self, layout):
+        self.nimb = self.switch(
+            layout, "Показывать Нимб", "nimb", "Щелчок или Win + N раскрывает виджеты"
+        )
+        self.nimb_side = self.option(
+            layout,
+            "Расположение",
+            "nimb_side",
+            [("auto", "Напротив панели"), ("top", "Сверху"), ("bottom", "Снизу")],
+        )
+        self.option(
+            layout,
+            "При открытии",
+            "nimb_widget",
+            [
+                ("music", "Плеер"),
+                ("focus", "Фокус"),
+                ("calendar", "Календарь"),
+                ("system", "Система"),
+            ],
+        )
+        self.switch(layout, "Компактный вид", "nimb_compact")
+        self.switch(layout, "Часы в Нимбе", "nimb_clock")
+        layout.addWidget(label("Рабочий стол", "subtitle"))
+        self.switch(layout, "Большие часы и дата", "desk_clock")
+        self.switch(
+            layout, "Заметка", "desk_note", "Щёлкни по ней, чтобы изменить текст"
+        )
+        self.option(
+            layout,
+            "Размещение виджетов",
+            "desk_side",
+            [("left", "Слева"), ("right", "Справа")],
         )
 
     def appearance(self, layout):
+        self.wall = self.profile["wallpaper"]
+        self.chosen_theme = self.profile["theme"]
+        self.swatches = {}
+        self.presets = W.QButtonGroup(self)
+        cards, line = box(True, gap=8)
+        for key, (name, path, color) in design.THEMES.items():
+            tile = ThemeTile(key, self.choose_preset)
+            tile.setChecked(self.chosen_theme == key and not self.wall)
+            self.presets.addButton(tile)
+            line.addWidget(tile, 1)
+        layout.addWidget(cards)
+        self.pic = label("", "hint")
+        self.pic.setSizePolicy(
+            W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred
+        )
+        pair, buttons = box(True)
+        buttons.addWidget(self.pic, 1)
+        buttons.addWidget(btn("Свои обои…", self.choose_wall))
+        layout.addWidget(pair)
+        self.set_wall(self.wall)
+        palette, line = box(True, "card", 14)
+        line.addWidget(label("Акцент", "field"), 1)
+        self.accents = W.QButtonGroup(self)
+        for col, name in design.ACCENTS.items():
+            control = Swatch(col, name)
+            control.setChecked(self.profile["accent"] == col)
+            self.accents.addButton(control)
+            self.swatches[col] = control
+            line.addWidget(control)
+        layout.addWidget(palette)
+        self.register(
+            theme=lambda: self.chosen_theme,
+            wallpaper=lambda: self.wall,
+            accent=lambda: next(k for k, v in self.swatches.items() if v.isChecked()),
+        )
+        self.numeric(layout, "Между окнами", "gaps", 0, 36, " px")
+        self.numeric(layout, "Радиус углов", "radius", 0, 32, " px")
+        self.switch(layout, "Тени окон", "shadow")
+        self.switch(
+            layout, "Размытие фона", "blur", "Нимб, панель, настройки и терминал"
+        )
+        self.numeric(layout, "Проходы размытия", "blur_passes", 1, 5)
+        self.switch(layout, "Анимации niri", "animations")
+        self.switch(
+            layout, "Размытие в движении", "motion", "При открытии и закрытии окон"
+        )
+        self.numeric(layout, "Скорость анимации", "animation_speed", 50, 200, " %", 5)
+        self.switch(layout, "Фокус вслед за мышью", "focus_mouse")
         theme_box, actions = box(True)
         actions.addWidget(btn("Просмотр", lambda: self.safe(self.show_login)))
         self.theme_btn = btn(
@@ -579,19 +873,104 @@ class Window(W.QWidget):
             lambda: self.safe(self.set_login),
         )
         actions.addWidget(self.theme_btn)
-        row(layout, "Вход в систему", theme_box, "Azure Tide  ·  SDDM")
-        self.wall = self.profile["wallpaper"]
-        self.pic = label(Path(self.wall).name or "Azure · Побережье", "hint")
-        row(layout, "Обои", btn("Выбрать файл", self.choose_wall))
-        pair, buttons = box(True)
-        buttons.addWidget(self.pic, 1)
-        buttons.addWidget(btn("Вернуть исходные", lambda: self.set_wall("")))
-        layout.addWidget(pair)
-        self.numeric(layout, "Между окнами", "gaps", 0, 36, " px")
-        self.numeric(layout, "Радиус углов", "radius", 0, 32, " px")
-        self.switch(layout, "Анимации niri", "animations")
-        self.switch(layout, "Фокус вслед за мышью", "focus_mouse")
-        self.register(wallpaper=lambda: self.wall)
+        row(layout, "Вход в систему", theme_box, "Lumen Tide  ·  SDDM")
+
+    def choose_preset(self, key):
+        self.chosen_theme = key
+        self.swatches[design.THEMES[key][2]].setChecked(True)
+        self.set_wall("")
+
+    def terminal(self, layout):
+        preview = label("󰉋  ~/Проекты       main\n❯  echo «Привет, Lumen»", "terminal")
+        preview.setMinimumHeight(100)
+        layout.addWidget(preview)
+        self.option(
+            layout,
+            "Оболочка",
+            "shell",
+            [("fish", "Fish + Starship"), ("system", "Системная")],
+            "Только для терминала Lumen",
+        )
+        size = self.numeric(layout, "Шрифт JetBrains Mono", "kitty_size", 8, 24, " pt")
+        alpha = self.numeric(
+            layout, "Непрозрачность фона", "kitty_alpha", 40, 100, " %", 2
+        )
+
+        def sample():
+            preview.setStyleSheet(
+                f"color:{self.profile['accent']};background:rgba(16,21,34,{round(alpha.value() * 2.55)});font:{size.value()}pt 'JetBrainsMono Nerd Font';border-radius:14px;padding:14px;"
+            )
+
+        size.valueChanged.connect(sample)
+        alpha.valueChanged.connect(sample)
+        sample()
+        layout.addWidget(
+            btn(
+                "Открыть терминал   ↗",
+                lambda: self.safe(
+                    lambda: subprocess.Popen([str(e.ROOT / "azure"), "terminal"])
+                ),
+            )
+        )
+        for s, cmd in [
+            ("Новая вкладка", "Ctrl + Shift + T"),
+            ("Копировать текст", "Ctrl + Shift + C"),
+            ("Вставить текст", "Ctrl + Shift + V"),
+        ]:
+            row(layout, s, label(cmd, "key"))
+
+    def privacy(self, layout):
+        self.numeric(
+            layout, "Блокировка при бездействии", "lock_minutes", 0, 180, " мин", 1
+        )
+        note = label(
+            "Ноль отключает таймер. Блокировка перед сном остаётся включённой. Через минуту после автоматической блокировки экраны гаснут.",
+            "hint",
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        row(
+            layout,
+            "Заблокировать сеанс",
+            btn(
+                "Win + L",
+                lambda: self.safe(
+                    lambda: subprocess.Popen([str(e.ROOT / "azure"), "lock"])
+                ),
+            ),
+        )
+        self.switch(
+            layout,
+            "История буфера обмена",
+            "clip_history",
+            "Только текст   ·   Win + Shift + V",
+        )
+        text = label(
+            "История cliphist хранится на диске и может содержать пароли. Выключение останавливает запись LumenOS, но оставляет сохранённые записи.",
+            "hint",
+        )
+        text.setWordWrap(True)
+        layout.addWidget(text)
+
+        def wipe():
+            if (
+                W.QMessageBox.question(
+                    self,
+                    "Буфер обмена",
+                    "Удалить всю историю cliphist этого пользователя?",
+                    W.QMessageBox.StandardButton.Yes | W.QMessageBox.StandardButton.No,
+                    W.QMessageBox.StandardButton.No,
+                )
+                == W.QMessageBox.StandardButton.Yes
+            ):
+                e.run("cliphist", "wipe")
+                self.message.setText("История очищена")
+
+        row(
+            layout,
+            "Удалить сохранённые записи",
+            btn("Очистить", lambda: self.safe(wipe)),
+        )
 
     def show_login(self):
         subprocess.Popen(tide.preview())
@@ -602,7 +981,7 @@ class Window(W.QWidget):
         text = (
             "Вернуть прежний экран входа"
             if action == "disable"
-            else "Включить Azure Tide"
+            else "Включить Lumen Tide"
         )
         if (
             W.QMessageBox.question(
@@ -619,7 +998,7 @@ class Window(W.QWidget):
         self.theme_process.errorOccurred.connect(lambda _: self.theme_done(1))
         self.theme_btn.setEnabled(False)
         self.update_btn.setEnabled(False)
-        self.message.setText("Подтверди изменение в терминале")
+        self.message.setText("Подтверди изменение через системный запрос")
         self.theme_process.start(str(e.ROOT / "theme"), [action])
 
     def theme_done(self, code):
@@ -634,7 +1013,7 @@ class Window(W.QWidget):
                 errors="replace"
             )
             W.QMessageBox.warning(
-                self, "Azure Tide", log or self.theme_process.errorString()
+                self, "Lumen Tide", log or self.theme_process.errorString()
             )
 
     def choose_wall(self):
@@ -649,7 +1028,12 @@ class Window(W.QWidget):
 
     def set_wall(self, path):
         self.wall = path
-        self.pic.setText(Path(path).name[:40] or "Azure · Побережье")
+        self.pic.setText(Path(path).name[:40] or "Тема меняет обои и цвет акцента")
+        if path:
+            self.presets.setExclusive(False)
+            for button in self.presets.buttons():
+                button.setChecked(False)
+            self.presets.setExclusive(True)
 
     def keyboard(self, layout):
         self.option(
@@ -706,8 +1090,27 @@ class Window(W.QWidget):
         self.switch(layout, "Естественная прокрутка", "natural")
         self.switch(layout, "Отключать при наборе текста", "dwt")
 
+        self.numeric(layout, "Прокрутка тачпада", "pad_scroll", 10, 300, " %", 10, 100)
+        self.switch(
+            layout,
+            "Перетаскивание с перехватом",
+            "drag_lock",
+            "Можно ненадолго оторвать палец",
+        )
+        self.switch(layout, "Отключать при подключении мыши", "pad_external")
+
     def applications(self, layout):
         from apps import browsers
+
+        if shutil.which("octopi"):
+            row(
+                layout,
+                "Установка и обновление программ",
+                btn(
+                    "Открыть Octopi",
+                    lambda: self.safe(lambda: subprocess.Popen(["octopi"])),
+                ),
+            )
 
         choices = browsers()
         try:
@@ -720,7 +1123,7 @@ class Window(W.QWidget):
         layout.addWidget(label("Браузер по умолчанию", "subtitle"))
         combo = self.option(
             layout,
-            "Браузер в Azure",
+            "Браузер в LumenOS",
             "browser",
             [("", "Как в системе")] + sorted(choices.items(), key=lambda t: t[1]),
             "Win + B",
@@ -787,7 +1190,9 @@ class Window(W.QWidget):
                 "Микрофон вкл / выкл",
                 ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"],
             ),
-            ("Wi-Fi и Ethernet", ["kitty", "-e", "nmtui"]),
+            ("Быстрые настройки", [str(e.ROOT / "azure"), "quick"]),
+            ("Подключить Wi-Fi", [str(e.ROOT / "azure"), "wifi"]),
+            ("Профили сети и Ethernet", ["nm-connection-editor"]),
             ("Bluetooth", ["blueman-manager"]),
         ]:
             action = btn(
@@ -795,13 +1200,7 @@ class Window(W.QWidget):
                 lambda c=command: self.safe(lambda: subprocess.Popen(c)),
             )
             missing = next(
-                (
-                    tool
-                    for tool in (
-                        ["kitty", "nmtui"] if command[0] == "kitty" else command[:1]
-                    )
-                    if not shutil.which(tool)
-                ),
+                (tool for tool in (command[:1]) if not shutil.which(tool)),
                 None,
             )
             action.setEnabled(not missing)
@@ -835,7 +1234,7 @@ class Window(W.QWidget):
         self.test_btn.setEnabled(False)
         if not e.current_session():
             self.screen_note.setText(
-                "Для настройки экранов войди в сеанс этой копии Azure."
+                "Для настройки экранов войди в сеанс этой копии LumenOS."
             )
             return
         try:
@@ -878,7 +1277,7 @@ class Window(W.QWidget):
         )
         proposed = (self.mode.currentData(), str(self.scale.value()))
         if not e.installed():
-            raise RuntimeError("Сначала установи Azure")
+            raise RuntimeError("Сначала установи LumenOS")
         confirmed = False
         try:
             for key, val in zip(("mode", "scale"), proposed):
@@ -931,9 +1330,11 @@ class Window(W.QWidget):
             use = e.resolve(
                 self.profile | {"profile_mode": self.profile_select.currentData()}
             )["intel"]
-            self.detected.setText("Intel   /   Экономный" if use else "Стандартный")
+            self.detected.setText(
+                "Intel   /   Полные эффекты" if use else "Стандартный"
+            )
             self.explainer.setText(
-                "Два прохода размытия, без теней. Анимации короче на 15 %. Сеть опрашивается раз в 15 с, батарея раз в минуту."
+                "Сеть обновляется раз в 15 с, батарея раз в минуту. Тени, размытие и скорость анимации зависят от оформления. Для i3-1215U с одной Intel UHD при входе выбирается установленный драйвер видео iHD."
                 if use
                 else "Автоматический режим выбирает Intel при наличии процессора и графики Intel. Иначе используются базовые параметры."
             )
@@ -999,10 +1400,18 @@ class Window(W.QWidget):
 
     def keys(self, layout):
         for keys, title in [
-            ("Пробел", "Поиск приложений"),
+            ("Пробел", "Меню приложений"),
+            ("A", "Быстрые настройки"),
+            ("N", "Нимб и виджеты"),
+            ("D", "Быстрый поиск"),
+            ("Shift + N", "Подключить Wi-Fi"),
+            ("Shift + V", "История буфера обмена"),
+            ("Shift + I", "Оформление"),
+            ("Shift + S", "Снимок экрана"),
+            ("1 … 9", "Рабочее пространство"),
             ("B", "Браузер по умолчанию"),
             ("T", "Kitty"),
-            ("I", "Настройки Azure"),
+            ("I", "Настройки LumenOS"),
             ("W", "Переключение окон"),
             ("E", "Файлы"),
             ("L", "Блокировка"),
@@ -1026,15 +1435,16 @@ class Window(W.QWidget):
             subprocess.SubprocessError,
         ):
             version = "без истории Git"
-        layout.addWidget(label("main   ·   " + version, "hint"))
+        layout.addWidget(label("lumen   ·   " + version, "hint"))
         self.update_btn = btn("Обновить из GitHub", self.update_project, "primary")
         layout.addWidget(self.update_btn)
         self.log = W.QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlainText(
-            "Azure проверит зависимости и сеанс SDDM. Если понадобятся пакеты или права администратора, откроется терминал. Личный профиль хранится отдельно."
+            "LumenOS проверит зависимости и сеанс SDDM. Возможно, потребуется подтверждение администратора. Личный профиль хранится отдельно."
         )
         layout.addWidget(self.log)
+        self.paths(layout)
 
     def update_project(self):
         self.proc = C.QProcess(self)
@@ -1068,7 +1478,7 @@ class Window(W.QWidget):
             KeyError,
             subprocess.SubprocessError,
         ) as err:
-            W.QMessageBox.warning(self, "Azure", str(err))
+            W.QMessageBox.warning(self, "LumenOS", str(err))
 
     def commit(self, **changes):
         draft = self.profile | changes
@@ -1078,6 +1488,9 @@ class Window(W.QWidget):
         self.profile = e.read()
         if "wallpaper" in changes:
             self.sample.set_photo(self.profile["wallpaper"])
+            self.banner.background = G.QPixmap(str(design.wallpaper(self.profile)))
+            self.banner.update()
+            self.apply_style()
         self.message.setText("Настройки сохранены")
 
     def save(self):
@@ -1097,10 +1510,11 @@ class Window(W.QWidget):
         self.commit(**changes)
 
 
-def start():
+def start(page="home"):
     app = W.QApplication(sys.argv)
     app.setDesktopFileName("azure-settings")
     app.setStyle("Fusion")
     window = Window()
+    window.select(window.ids.get(page, 0))
     window.show()
     sys.exit(app.exec())

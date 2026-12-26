@@ -1,0 +1,29 @@
+#start {
+  background:rgba(16,21,34,.91);
+  border-radius:20px;
+  border:1px solid rgba(198,218,255,.24);
+}
+#start * {font-family:Inter, "JetBrainsMono Nerd Font", sans-serif;font-size:14px;color:#eef5ff;}
+#start button {border:1px solid transparent; border-radius:11px; box-shadow:none; background:none;
+  outline:0; min-width:0; padding:5px 9px; transition:background 135ms ease;}
+#start button:hover,#start button:focus { background:rgba(200,220,255,.11); }
+#start button:focus {border-color:rgba(201,225,255,.22);}
+#start #tile {padding:5px 0;}
+#start #tile:hover #name {color:@ACCENT@;}
+#start #title {font-size:24px; font-weight:600; letter-spacing:-.5px;}
+#start #name {font-size:13px;font-weight:500;}
+#start #hint {font-size:12px; color:#a9b8cf;}
+#start #user {font-weight:600; color:#d9e6fb;}
+#start #symbol {background:rgba(205,220,255,.07);padding:3px 9px; min-height:28px;}
+#start #symbol label {font-family:"JetBrainsMono Nerd Font";font-size:18px; color:@ACCENT@;}
+#start #symbol:hover {background:rgba(205,220,255,.16);}
+#start #active { background: @ACCENT@; }
+#start #active label {color:#101522; font-weight:600;}
+#start #tab label {color:#bfcee6;}
+#start #foot {border-top:1px solid rgba(190,210,255,.16);padding-top:12px;}
+#start entry {padding:6px 10px; border-radius:12px; border:1px solid rgba(178,212,255,.24);
+  background:rgba(185,207,247,.08); box-shadow:none;caret-color:@ACCENT@;}
+#start entry:focus {border-color:@ACCENT@;}
+#start entry selection {background:#405679;}
+#start scrolledwindow,#start viewport,#start scrollbar {border:none; background:none;}
+#start scrollbar slider {background:#43516b; border-radius:3px;min-width:5px;min-height:30px;}

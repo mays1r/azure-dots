@@ -1,0 +1,20 @@
+#!/bin/bash
+# Live-only. A guest without a 3D renderer can report no usable Niri output.
+set -euo pipefail
+[[ $(id -u) != 0 && -f /etc/lumen-live ]] || exit 1
+cd /opt/lumenos
+export LUMEN_LIVE=1 PYTHONDONTWRITEBYTECODE=1
+fallback=$XDG_RUNTIME_DIR/lumen-no-output
+rm -f "$fallback"
+run_desktop() (
+    export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland
+    /usr/bin/python3 -c 'import engine as e; e.apply(e.read() | {"lock_minutes":0}, isolated=True)' || exit 1
+    exec ./start --sddm
+)
+if run_desktop && [[ ! -e $fallback ]]; then
+    exit 0
+fi
+# Restore the stock login environment only in this Live session.
+export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE XDG_SESSION_TYPE=wayland
+unset WAYLAND_DISPLAY DISPLAY NIRI_SOCKET NIRI_CONFIG
+exec /usr/lib/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland

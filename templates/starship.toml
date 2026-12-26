@@ -1,0 +1,18 @@
+format = "$directory$git_branch$git_status$python$cmd_duration$line_break$character"
+add_newline = true
+command_timeout = 450
+[directory]
+style = "bold @ACCENT@"
+format = "[󰉋  $path]($style) "
+truncation_length = 4
+[git_branch]
+symbol = " "
+format = "[$symbol$branch](#cbbaff) "
+[git_status]
+style = "#ffb8ce"
+[cmd_duration]
+min_time = 1500
+format = "[$duration](dimmed white) "
+[character]
+success_symbol = "[❯](bold @ACCENT@)"
+error_symbol = "[❯](bold #ff95ab)"

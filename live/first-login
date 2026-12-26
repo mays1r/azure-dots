@@ -1,0 +1,19 @@
+#!/bin/bash
+# Invoked as the authenticated user. The signed package transaction is already
+# complete. Bootstrap a private, updatable working tree entirely offline.
+set -euo pipefail
+umask 077
+[[ $EUID != 0 ]] || exit 1
+source_dir=$(dirname "$(realpath "$0")")
+base=$HOME/.local/share/lumenos
+mkdir -p "$base"
+exec 8>"$base/first-login.lock"
+flock 8
+[[ ! -e $base/registered && ! -e $base/sddm-start && ! -L $base/sddm-start ]] || exit 0
+exec >>"$base/first-login.log" 2>&1
+folder=$(mktemp -d "$base/LumenOS.XXXXXXXX")
+git clone --quiet --single-branch --branch lumen -- "$source_dir/desktop.bundle" "$folder"
+cd "$folder"
+git remote set-url origin https://github.com/mays1r/azure-dots.git
+./azure install
+touch "$base/registered"

@@ -2,10 +2,22 @@
 set -eu
 cd "$(dirname "$(realpath "$0")")"
 if [[ ${1:-} != --sddm && ( -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ) ]]; then
-    echo 'Выйди из графического сеанса и выбери Azure в SDDM.'
+    echo 'Выйди из графического сеанса и выбери LumenOS в меню входа.'
     exit 1
 fi
 unset NIRI_CONFIG
 ./azure render
-config=$(python3 -c 'import engine; print(engine.HOME/"desktop.kdl")')
-exec niri --session -c "$config"
+profile=$(python3 -c 'import engine; print(engine.HOME)')
+export XDG_DATA_DIRS="$profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_CURRENT_DESKTOP=niri XDG_SESSION_DESKTOP=niri XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export ELECTRON_OZONE_PLATFORM_HINT=auto
+# Restrict the Intel media driver override to verified, single-GPU Alder Lake laptops.
+if [[ -z ${LIBVA_DRIVER_NAME:-} && -r /usr/lib/dri/iHD_drv_video.so ]]; then
+    driver=$(python3 -c 'import engine;print(engine.media_driver(engine.read()))')
+    if [[ -n $driver ]]; then export LIBVA_DRIVER_NAME="$driver"; fi
+fi
+mkdir -p "$HOME/Pictures/Screenshots"
+cd "$HOME"
+exec niri --session -c "$profile/desktop.kdl"

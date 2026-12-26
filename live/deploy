@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Last part of the interactive, opt-in Calamares installation.
+# No partitioning, formatting, mounting, account creation or package removal.
+set -euo pipefail
+umask 022
+fail() { printf 'LumenOS: %s\n' "$*" >&2; exit 1; }
+[[ $EUID == 0 && $# == 1 && -f /etc/lumen-live ]] || fail 'Только из LumenOS Live'
+target=$(realpath -e "$1")
+[[ -d $target && $target != / && $target != /run/archiso/* ]] || fail 'Неверный каталог системы'
+mountpoint -q "$target" || fail 'Целевая система не смонтирована'
+[[ ! -e $target/etc/lumen-live && -f $target/etc/pacman.conf && -f $target/etc/os-release ]] || fail 'Целевая система не готова'
+for dir in usr usr/local usr/local/bin usr/share usr/share/wayland-sessions usr/share/lumenos etc etc/sddm.conf.d; do
+    [[ $(realpath -m "$target/$dir") == "$target/$dir" ]] || fail "Проверь каталог $dir"
+done
+for file in usr/local/bin/lumenos-session usr/share/wayland-sessions/lumenos.desktop usr/share/lumenos; do
+    [[ ! -e $target/$file && ! -L $target/$file ]] || fail "Путь занят — $file"
+done
+for file in niri waybar python3 git fuzzel sddm; do
+    [[ -x $target/usr/bin/$file ]] || fail "Не установлен $file"
+done
+install -Dm644 /opt/lumenos.bundle "$target/usr/share/lumenos/desktop.bundle"
+install -Dm755 /opt/lumenos/live/first-login "$target/usr/share/lumenos/first-login"
+install -Dm755 /opt/lumenos/session/lumenos-session "$target/usr/local/bin/lumenos-session"
+install -Dm644 /opt/lumenos/session/lumenos.desktop "$target/usr/share/wayland-sessions/lumenos.desktop"
+# Preserve the account and the decision to use (or not use) autologin.
+if [[ -f $target/etc/sddm.conf && ! -L $target/etc/sddm.conf ]]; then
+    sed -i '/^\[Autologin\]/,/^\[/s/^Session=niri\(\.desktop\)\?$/Session=lumenos.desktop/' "$target/etc/sddm.conf"
+fi
+# Services are enabled in the target only, never started in the running ISO.
+for unit in NetworkManager.service bluetooth.service; do
+    if [[ -f $target/usr/lib/systemd/system/$unit && ! -L $target/etc/systemd/system/$unit ]]; then
+        systemctl --root="$target" enable "$unit"
+    fi
+done

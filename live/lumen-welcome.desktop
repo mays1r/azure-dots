@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Установка LumenOS
+Comment=Запуск установщика CachyOS и знакомство с рабочим столом
+Type=Application
+Exec=/opt/lumenos/azure welcome
+Icon=system-software-install
+StartupWMClass=lumen-welcome
+Categories=System;

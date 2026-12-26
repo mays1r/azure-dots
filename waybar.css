@@ -8,16 +8,16 @@
 }
 window#waybar {
   color: #edf6ff;
-  background: rgba(9, 21, 43, @ALPHA@);
-  box-shadow: inset @LINE@ 0 rgba(198,227,255,.16);
+  background: rgba(16, 21, 34, @ALPHA@);
+  border-radius: @ROUND@; border:1px solid rgba(198,227,255,.20);
 }
-#custom-search, #custom-settings, #battery, #network, #wireplumber, #language, #tray, #clock {
+#custom-search, #custom-quick, #battery, #network, #wireplumber, #language, #tray, #clock {
   padding: @PAD@;
   border-radius: 9px;
   margin: 3px 1px;
 }
-#custom-search { color: #98deff; font-size: 18px; }
-#custom-settings { font-size: 16px; }
+#custom-search { color: @ACCENT@; font-size: 18px; }
+#custom-quick { font-size: 16px; }
 #workspaces button, #taskbar button {
   padding: @SMALL@;
   margin: 4px 1px;
@@ -30,7 +30,7 @@ window#waybar {
   background-color: rgba(131,204,255,.19);
   color: #b4eaff;
 }
-#taskbar button:hover, #custom-search:hover, #custom-settings:hover, #clock:hover, #wireplumber:hover, #network:hover, #workspaces button:hover {
+#taskbar button:hover, #custom-search:hover, #custom-quick:hover, #clock:hover, #wireplumber:hover, #network:hover, #workspaces button:hover {
   background-color: rgba(186,220,255,.13);
   box-shadow: none;
 }
@@ -44,5 +44,24 @@ tooltip, menu {
   border-radius: 12px;
   padding: 9px;
 }
-window#waybar.vertical #custom-settings, window#waybar.vertical #custom-search { padding-left: 9px; }
+window#waybar.vertical #custom-quick, window#waybar.vertical #custom-search { padding-left: 9px; }
 window#waybar.vertical #workspaces button.niri-taskbar-btn { padding-left: 6px; }
+#custom-files, #custom-browser, #custom-terminal, #cpu, #memory {
+  padding: @PAD@; margin: 4px 0; color:#c7d5eb; font-size:16px; border-radius:9px;
+}
+#custom-files:hover, #custom-browser:hover, #custom-terminal:hover, #cpu:hover, #memory:hover {
+  background:rgba(187,211,255,.15);
+}
+#cpu, #memory { font-size:12px; }
+#custom-search {
+  margin: 5px 6px;
+  padding: @PAD@;
+  border-radius: 11px;
+  background: @ACCENT@;
+  color: #101522;
+}
+#custom-search:hover { background: #f2f6ff; }
+#workspaces { margin: 1px 4px; }
+#workspaces button.active { color:@ACCENT@; background:rgba(175,200,255,.17); }
+#clock { margin: 4px 6px; color:@ACCENT@; }
+#custom-quick {color:@ACCENT@;}

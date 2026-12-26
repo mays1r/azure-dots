@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Azure
-Comment=Azure desktop on niri
-Comment[ru]=Рабочий стол Azure на базе niri
-Type=Application
-Exec=/usr/local/bin/azure-dots-session
-TryExec=/usr/local/bin/azure-dots-session

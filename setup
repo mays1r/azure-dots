@@ -1,21 +1,55 @@
 #!/bin/bash
-# Run as the user. Only pacman and installation of the two system files need root.
+# Run as the user. Only pacman and the two system files need root.
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
+source session/ui.sh
+check=0
+if [[ ${1:-} == --check ]]; then
+    check=1
+    shift
+fi
 source_dir=${1:-"$PWD/session"}
-runner=/usr/local/bin/azure-dots-session
-entry=/usr/share/wayland-sessions/azure-dots.desktop
-fail() { echo "Azure: $*" >&2; exit 1; }
+runner=/usr/local/bin/lumenos-session
+entry=/usr/share/wayland-sessions/lumenos.desktop
+fail() { echo "LumenOS: $*" >&2; exit 1; }
 (( EUID != 0 )) || fail 'Запускай установку и обновление без sudo.'
-command -v pacman >/dev/null || fail 'Для автоматической установки нужен pacman (Arch Linux или CachyOS).'
+command -v pacman >/dev/null || fail 'Нужна установленная CachyOS с pacman.'
 mapfile -t packages < "$source_dir/packages.txt"
 (( ${#packages[@]} )) || fail 'Список пакетов пуст.'
 for package in "${packages[@]}"; do
     [[ $package =~ ^[a-z0-9][a-z0-9+._-]*(\>=[0-9.]+)?$ ]] || fail "Некорректное имя пакета: $package"
 done
 
+# Respect installed providers, including niri-git and alternative keyrings.
+installed=$(pacman -Qq) || fail 'Ошибка чтения списка пакетов.'
+has_any() { grep -qxE "$1" <<< "$installed"; }
+if ! has_any 'plasma-login-manager|plasmalogin|gdm|sddm(-git)?|lightdm|greetd|ly|cosmic-greeter' && [[ ! -e /etc/systemd/system/display-manager.service ]]; then
+    packages+=('sddm>=0.21')
+fi
+if has_any 'pulseaudio|pipewire-media-session'; then
+    fail 'Обнаружена прежняя звуковая система. Настрой PipeWire с WirePlumber в CachyOS перед установкой. LumenOS не будет удалять пакеты.'
+fi
+if ! has_any 'tlp(-pd)?|tuned(-ppd)?|auto-cpufreq(-git)?|system76-power|powerstation'; then
+    packages+=(power-profiles-daemon)
+fi
+if ! pacman -T org.freedesktop.secrets >/dev/null; then
+    packages+=(gnome-keyring)
+fi
+if ! has_any 'alpm_octopi_utils' && pacman -Si octopi >/dev/null 2>&1; then
+    packages+=(octopi)
+fi
+if grep -qE '^vendor_id[[:space:]]*: GenuineIntel' /proc/cpuinfo; then
+    packages+=(intel-ucode sof-firmware linux-firmware-intel)
+fi
+for vendor in /sys/class/drm/card[0-9]*/device/vendor; do
+    if [[ -r $vendor && $(<"$vendor") == 0x8086 ]]; then
+        packages+=(vulkan-intel intel-media-driver libva-utils vulkan-tools)
+        break
+    fi
+done
+
 inspect() {
-    local report status=0 requirement
+    local report status=0 requirement target file
     missing=()
     report=$(pacman -T "${packages[@]}") || status=$?
     if (( status != 0 )); then
@@ -28,60 +62,66 @@ inspect() {
     needs_runner=0
     needs_entry=0
     for target in "$runner" "$entry"; do
-        [[ ! -L $target && ( ! -e $target || -f $target ) ]] || fail "Проверь путь $target"
+        file=$source_dir/${target##*/}
+        [[ -f $file && ! -L $file ]] || fail "Ожидался обычный файл $file"
+        [[ ! -L $target ]] || fail "Проверь ссылку $target"
+        if [[ -e $target ]]; then
+            [[ -f $target ]] && cmp -s "$file" "$target" || fail "Уже есть другой файл $target. Сохрани его и проверь вручную."
+        fi
     done
-    [[ -x $runner ]] && cmp -s "$source_dir/azure-dots-session" "$runner" || needs_runner=1
-    [[ -r $entry ]] && cmp -s "$source_dir/azure-dots.desktop" "$entry" || needs_entry=1
+    [[ -x $runner ]] || needs_runner=1
+    [[ -r $entry ]] || needs_entry=1
     changes=$(( ${#missing[@]} + needs_runner + needs_entry ))
 }
 
 inspect
 if (( ! changes )); then
-    echo 'Все зависимости и сеанс Azure установлены.'
+    echo 'Все зависимости и сеанс LumenOS установлены.'
     exit 0
 fi
+summary=''
 if (( ${#missing[@]} )); then
     echo "Нужны пакеты: ${missing[*]}"
+    # Resolve the full transaction without writing to the system or refreshing
+    # just the sync database, which could otherwise cause a partial upgrade.
+    plan=$(pacman -Sp --needed --noconfirm --print-format '%n' "${missing[@]}") ||
+        fail 'Пакеты не найдены или конфликтуют. Выполни полное обновление CachyOS и повтори установку.'
+    [[ -n $plan ]] || fail 'Пустой план установки. Проверь версии в репозиториях.'
+    summary="Пакеты и зависимости ($(wc -l <<< "$plan"))"$'\n'"${missing[*]}"$'\n\n'
 fi
 if (( needs_entry || needs_runner )); then
-    echo 'Будет зарегистрирован сеанс Azure в SDDM.'
+    summary+='Добавится сеанс LumenOS в меню входа для всех пользователей. SDDM не перезапустится.'
+    echo 'Будет зарегистрирован сеанс LumenOS.'
+fi
+if (( check )); then
+    echo 'Проверка завершена. Изменений нет.'
+    exit 0
 fi
 
+gui_flags=()
 if [[ ! -t 0 ]]; then
-    [[ ${2:-} != --terminal ]] || fail 'Терминал не предоставил интерактивный ввод.'
-    echo 'Подтверди установку в открывшемся терминале.'
-    if command -v kitty >/dev/null; then
-        terminal=(kitty --config NONE --title 'Azure · Установка')
-    elif command -v foot >/dev/null; then
-        terminal=(foot)
-    elif command -v konsole >/dev/null; then
-        terminal=(konsole --separate -e)
-    elif command -v xterm >/dev/null; then
-        terminal=(xterm -e)
+    if [[ -n $dialog ]] && command -v pkexec >/dev/null; then
+        message question "${summary}"$'\n\nПодтверди действия через polkit. Загрузка может занять несколько минут.' || fail 'Установка отменена.'
+        gui_flags=(--noconfirm)
     else
-        fail 'Не найден терминал. Запусти ./update или ./install в своём терминале.'
+        [[ ${2:-} != --terminal ]] || fail 'Терминал не предоставил интерактивный ввод.'
+        launch_terminal "$PWD/setup" "$source_dir" --terminal || fail 'Установка не завершена.'
+        inspect
+        (( ! changes )) || fail 'Установка отменена или произошла ошибка.'
+        exit 0
     fi
-    "${terminal[@]}" "$PWD/setup" "$source_dir" --terminal || fail 'Установка отменена или произошла ошибка.'
-else
-    if command -v sudo >/dev/null; then
-        elevate=sudo
-    elif command -v doas >/dev/null; then
-        elevate=doas
-    elif command -v run0 >/dev/null; then
-        elevate=run0
-    else
-        fail 'Для установки нужен sudo, doas или run0.'
-    fi
-    if (( ${#missing[@]} )); then
-        "$elevate" pacman -S --needed "${missing[@]}" || fail 'pacman не завершил установку.'
-    fi
-    if (( needs_runner )); then
-        "$elevate" /usr/bin/install -DTm755 "$source_dir/azure-dots-session" "$runner"
-    fi
-    if (( needs_entry )); then
-        "$elevate" /usr/bin/install -DTm644 "$source_dir/azure-dots.desktop" "$entry"
-    fi
+fi
+if (( ${#missing[@]} )); then
+    privileged /usr/bin/pacman -S --needed "${gui_flags[@]}" "${missing[@]}" || fail 'pacman не завершил установку.'
+    inspect
+    (( ! ${#missing[@]} )) || fail 'Нужные версии пакетов недоступны. Обнови CachyOS целиком.'
+fi
+if (( needs_runner )); then
+    privileged /usr/bin/install -DTm755 "$source_dir/lumenos-session" "$runner"
+fi
+if (( needs_entry )); then
+    privileged /usr/bin/install -DTm644 "$source_dir/lumenos.desktop" "$entry"
 fi
 inspect
 (( ! changes )) || fail 'Установка не завершена. Проверь сообщения pacman и права доступа.'
-echo 'Пакеты и сеанс Azure готовы.'
+echo 'Пакеты и сеанс LumenOS готовы.'

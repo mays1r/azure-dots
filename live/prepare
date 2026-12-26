@@ -1,0 +1,16 @@
+#!/bin/bash
+# The writable overlay and caches belong only to this boot of the Live ISO.
+set -eu
+test -e /etc/lumen-live
+if grep -qw 'lumen.plasma=1' /proc/cmdline; then
+    sed -i 's/^Session=lumenos.desktop$/Session=plasma.desktop/' \
+        /etc/plasmalogin.conf /etc/plasmalogin.conf.d/autologin.conf
+fi
+# The image builder uses an isolated package root; no host hooks may run there.
+# ldconfig.service runs automatically before sysinit.target on this image.
+glib-compile-schemas /usr/share/glib-2.0/schemas
+gio-querymodules /usr/lib/gio/modules
+update-desktop-database /usr/share/applications
+if command -v gtk-update-icon-cache >/dev/null; then
+    gtk-update-icon-cache -qf /usr/share/icons/hicolor || true
+fi
